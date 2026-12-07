@@ -195,7 +195,7 @@
       <!-- FILTROS AVANÇADOS -->
       <div id="filtros-avancados" class="bg-zinc-900 p-5 rounded-2xl border border-zinc-800 shadow-sm mb-6">
         <h2 class="text-sm font-bold text-zinc-100 mb-4 flex items-center gap-2">
-          <i data-lucide="filter" class="w-4 h-4 text-brand-400"></i> Filtros e Relatório
+          <i data-lucide="filter" class="w-4 h-4 text-brand-400"></i> Filtros, Ordenação e Relatório
         </h2>
         <div class="flex flex-wrap gap-4 items-end">
           <div class="flex-1 min-w-[150px]">
@@ -213,6 +213,13 @@
               <option value="Aberto">Abertos</option>
               <option value="Em Andamento">Em Andamento</option>
               <option value="Resolvido">Resolvidos / Finalizados</option>
+            </select>
+          </div>
+          <div class="w-full sm:w-auto min-w-[180px]">
+            <label class="text-xs text-zinc-400 mb-1 block">Ordem de Abertura</label>
+            <select id="filtro-ordem-data" onchange="reordenarListaAtual()" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-brand-500 transition-colors">
+              <option value="desc">Mais recentes primeiro</option>
+              <option value="asc">Mais antigos primeiro</option>
             </select>
           </div>
           <div class="w-full sm:w-auto">
@@ -242,14 +249,13 @@
         <div class="p-5 border-b border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 class="text-lg font-bold text-zinc-100" id="titulo-lista">Fila de Atendimento</h2>
-            <p class="text-sm text-zinc-400" id="subtitulo-lista">Gerencie os tickets ativos</p>
+            <p class="text-sm text-zinc-400" id="subtitulo-lista">Ordenado por data de abertura</p>
           </div>
           
           <div class="flex bg-zinc-950 p-1 rounded-lg border border-zinc-800/50 overflow-x-auto w-full md:w-auto" id="nav-buttons">
             <button class="shrink-0 h-8 px-4 flex items-center justify-center text-sm font-medium rounded-md text-zinc-400 hover:text-zinc-200 transition-colors wg-tab-btn active-tab" onclick="mostrarTarefas('Aberto', this)">Abertos</button>
             <button class="shrink-0 h-8 px-4 flex items-center justify-center text-sm font-medium rounded-md text-zinc-400 hover:text-zinc-200 transition-colors wg-tab-btn" onclick="mostrarTarefas('Em Andamento', this)">Andamento</button>
             <button class="shrink-0 h-8 px-4 flex items-center justify-center text-sm font-medium rounded-md text-zinc-400 hover:text-zinc-200 transition-colors wg-tab-btn" onclick="mostrarTarefas('Resolvido', this)">Finalizados</button>
-            <!-- NOVA ABA: MEU DESEMPENHO -->
             <button class="shrink-0 h-8 px-4 flex items-center justify-center text-sm font-bold rounded-md text-brand-400 hover:text-brand-300 transition-colors wg-tab-btn border border-transparent hover:border-brand-500/30 ml-2" onclick="mostrarDesempenho(this)">
               <i data-lucide="award" class="w-4 h-4 mr-1"></i> Desempenho
             </button>
@@ -266,12 +272,14 @@
         
         <!-- Container de Desempenho (Oculto por padrão) -->
         <div id="area-desempenho" class="hidden p-5 bg-zinc-950/50 min-h-[300px]">
-           <!-- Preenchido via JS -->
         </div>
 
       </section>
     </div>
   </main>
+
+  <!-- Iframe oculto para disparo de e-mail silencioso via Google Apps Script -->
+  <iframe name="gas_silent" style="display:none"></iframe>
 
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
@@ -282,6 +290,18 @@
   let audioDesbloqueado = false;
   let intervaloAlertaLoop = null;
   const TEMPO_LOOP = 5 * 60 * 1000;
+
+  // Configuração de envio de e-mail silencioso (GAS)
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbz2U9j696QVojXt00lnsfcLO2rUgDA8AptLlTbPsRuAO8KrrOCDpHE-Cx8FYMeXf4F86A/exec";
+  const GAS_SECRET = "!Plokij789";
+
+  const EMAILS_ADMIN = [
+    "xoenfalos2014@gmail.com",
+    "leonardo@suporteworkgroup.com.br"
+  ];
+
+  // URL da página de pesquisa de satisfação (ajuste se usar outro nome de arquivo)
+  const PAGINA_PESQUISA_SATISFACAO = "pesquisa-satisfacao.html";
 
   const somNotificacao = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
 
@@ -337,7 +357,8 @@
   let snapChamados = [];
   let snapAgendamentos = [];
   let modoFiltroAvancado = false;
-  let modoDesempenho = false; // Flag para saber se estamos na aba desempenho
+  let modoDesempenho = false;
+  let abaStatusAtual = 'Aberto';
 
   const db = firebase.firestore();
   const auth = firebase.auth();
@@ -386,6 +407,43 @@
     showToast(`${cliente} abriu um chamado agora!`, 'success', true);
   }
 
+  function extrairTimestampAbertura(item) {
+    const val = item.criadoEm || item.abertoEm || item.dataAbertura || item.data;
+    if (!val) return 0;
+    if (typeof val.toDate === 'function') return val.toDate().getTime();
+    if (typeof val === 'object' && typeof val.seconds === 'number') return val.seconds * 1000;
+    if (typeof val === 'number') return val;
+    if (typeof val === 'string') {
+      const brMatch = val.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+      if (brMatch) {
+        const [, dia, mes, ano, hora = '00', min = '00'] = brMatch;
+        return new Date(Number(ano), Number(mes) - 1, Number(dia), Number(hora), Number(min)).getTime();
+      }
+      const parsed = Date.parse(val);
+      if (!isNaN(parsed)) return parsed;
+    }
+    return 0;
+  }
+
+  function ordenarPorDataAbertura(lista) {
+    const direcao = document.getElementById('filtro-ordem-data')?.value || 'desc';
+    return [...lista].sort((a, b) => {
+      const tA = extrairTimestampAbertura(a);
+      const tB = extrairTimestampAbertura(b);
+      return direcao === 'asc' ? tA - tB : tB - tA;
+    });
+  }
+
+  function reordenarListaAtual() {
+    if (modoDesempenho) return;
+    if (modoFiltroAvancado) {
+      aplicarFiltrosAvancados(true);
+    } else {
+      const abaAtiva = document.querySelector('#nav-buttons .active-tab');
+      mostrarTarefas(abaStatusAtual, abaAtiva, true);
+    }
+  }
+
   function observarStatsFirebase() {
     db.collection('chamados').onSnapshot(snapshot => {
       if (!primeiraCarga) {
@@ -404,12 +462,7 @@
         aplicarFiltrosAvancados(true);
       } else if (!modoDesempenho) {
         const abaAtiva = document.querySelector('#nav-buttons .active-tab');
-        if (abaAtiva) {
-          let status = 'Aberto';
-          if(abaAtiva.innerText.includes('Andamento')) status = 'Em Andamento';
-          if(abaAtiva.innerText.includes('Finalizado')) status = 'Resolvido';
-          mostrarTarefas(status, abaAtiva, true);
-        }
+        mostrarTarefas(abaStatusAtual, abaAtiva, true);
       }
       primeiraCarga = false;
     });
@@ -431,20 +484,147 @@
     gerenciarLoopAlerta(abertosCount > 0);
   }
 
+  function enviarEmailSilencioso({ para, cc, assunto, html, replyTo, nomeRemetente = "WG Informática" }) {
+    return new Promise((resolve) => {
+      if (!para) {
+        resolve();
+        return;
+      }
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = `${GAS_URL}?token=${encodeURIComponent(GAS_SECRET)}`;
+      form.target = 'gas_silent';
+      form.style.display = 'none';
+
+      const fields = { para, cc, assunto, html, replyTo, nomeRemetente };
+      Object.entries(fields).forEach(([k, v]) => {
+        if (!v) return;
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = k;
+        input.value = v;
+        form.appendChild(input);
+      });
+
+      const iframe = document.querySelector('iframe[name="gas_silent"]');
+      const onLoad = () => {
+        iframe.removeEventListener('load', onLoad);
+        try { form.remove(); } catch (e) {}
+        resolve();
+      };
+      iframe.addEventListener('load', onLoad, { once: true });
+
+      document.body.appendChild(form);
+      form.submit();
+      setTimeout(() => {
+        try { form.remove(); } catch (e) {}
+        resolve();
+      }, 2000);
+    });
+  }
+
+  function nl2br(s) {
+    return String(s || '').replace(/\n/g, '<br>');
+  }
+
+  function agoraBR() {
+    const d = new Date();
+    const pad = n => n < 10 ? '0' + n : n;
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function montarHtmlInformativoCliente({ item, col, tipo }) {
+    const iniciado = tipo === 'iniciado';
+    const titulo = iniciado ? '🛠️ Seu atendimento foi iniciado' : '✅ Seu atendimento foi finalizado';
+    const cor = iniciado ? '#d97706' : '#059669';
+    const textoStatus = iniciado
+      ? 'Informamos que o atendimento do seu chamado foi iniciado por nossa equipe técnica.'
+      : 'Informamos que o atendimento do seu chamado foi concluído e finalizado.';
+
+    const nomeCliente = item.nome || item.cliente || 'Cliente';
+    const empresaCliente = item.empresa || item.cliente || '-';
+    const tecnicoResp = auth.currentUser?.email || 'Equipe Técnica WG';
+    const idCurto = `#${String(item.id || '').slice(0, 6).toUpperCase()}`;
+    const base = location.origin || '';
+    const linkChat = col === 'chamados'
+      ? `${base}/chat-cliente.html?id=${encodeURIComponent(item.id)}`
+      : `${base}/cliente.html`;
+    const linkPesquisa = `${base}/${PAGINA_PESQUISA_SATISFACAO}?chamado=${encodeURIComponent(item.id)}&tipo=${encodeURIComponent(col)}`;
+
+    return `
+      <div style="font:14px Arial,Helvetica,sans-serif; color:#333;">
+        <div style="background-color:#f8fafc; padding:20px; border-radius:8px; border-left:4px solid ${cor};">
+          <h2 style="margin:0 0 12px; color:${cor};">${titulo}</h2>
+          <p>Olá, <b>${esc(nomeCliente)}</b>!</p>
+          <p>${textoStatus}</p>
+          <p><b>Referência:</b> ${esc(idCurto)}</p>
+          <p><b>Empresa/Cliente:</b> ${esc(empresaCliente)}</p>
+          ${item.setor ? `<p><b>Setor:</b> ${esc(item.setor)}</p>` : ''}
+          <p><b>Técnico:</b> ${esc(tecnicoResp)}</p>
+          <p><b>Descrição:</b><br>${nl2br(esc(item.mensagem || item.problema || '-'))}</p>
+          <p><b>Atualizado em:</b> ${agoraBR()}</p>
+          <hr style="border:none; border-top:1px solid #e2e8f0; margin:16px 0;">
+          <p>
+            <a href="${esc(linkChat)}" target="_blank" style="background-color:#0d9488; color:#fff; padding:10px 14px; text-decoration:none; border-radius:6px; display:inline-block; margin-right:8px;">Abrir Chat do Chamado</a>
+            ${!iniciado ? `<a href="${esc(linkPesquisa)}" target="_blank" style="background-color:#2563eb; color:#fff; padding:10px 14px; text-decoration:none; border-radius:6px; display:inline-block;">Responder Pesquisa de Satisfação</a>` : ''}
+          </p>
+        </div>
+        <p style="color:#94a3b8; font-size:12px; margin-top:14px;">WG Informática • Notificação automática</p>
+      </div>`;
+  }
+
+  function montarHtmlPesquisaSatisfacao({ item, col }) {
+    const nomeCliente = item.nome || item.cliente || 'Cliente';
+    const idCurto = `#${String(item.id || '').slice(0, 6).toUpperCase()}`;
+    const tecnicoResp = auth.currentUser?.email || 'nossa equipe técnica';
+    const base = location.origin || '';
+    const linkPesquisa = `${base}/${PAGINA_PESQUISA_SATISFACAO}?chamado=${encodeURIComponent(item.id)}&tipo=${encodeURIComponent(col)}`;
+
+    return `
+      <div style="font:14px Arial,Helvetica,sans-serif; color:#333;">
+        <div style="background-color:#eff6ff; padding:22px; border-radius:8px; border-left:4px solid #2563eb;">
+          <h2 style="margin:0 0 12px; color:#1d4ed8;">⭐ Pesquisa de Satisfação - WG Informática</h2>
+          <p>Olá, <b>${esc(nomeCliente)}</b>!</p>
+          <p>O atendimento referente ao chamado <b>${esc(idCurto)}</b> foi finalizado e gostaríamos de saber como foi a sua experiência com <b>${esc(tecnicoResp)}</b>.</p>
+          <p>Sua avaliação leva menos de 1 minuto e nos ajuda a melhorar continuamente:</p>
+          <p style="margin:20px 0;">
+            <a href="${esc(linkPesquisa)}" target="_blank" style="background-color:#2563eb; color:#ffffff; padding:12px 18px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
+              Avaliar Atendimento Agora
+            </a>
+          </p>
+          <p style="font-size:12px; color:#64748b;">Link direto da pesquisa:<br>${esc(linkPesquisa)}</p>
+        </div>
+        <p style="color:#94a3b8; font-size:12px; margin-top:14px;">WG Informática • Agradecemos pela confiança!</p>
+      </div>`;
+  }
+
+  async function resolverEmailCliente(item) {
+    if (item.email && item.email.includes('@')) return item.email.trim();
+    if (item.clienteEmail && item.clienteEmail.includes('@')) return item.clienteEmail.trim();
+    if (item.usuarioId) {
+      try {
+        const userSnap = await db.collection('usuarios').doc(item.usuarioId).get();
+        if (userSnap.exists && userSnap.data().email) {
+          return String(userSnap.data().email).trim();
+        }
+      } catch (e) {
+        console.warn('Não foi possível buscar e-mail no cadastro do usuário:', e);
+      }
+    }
+    return '';
+  }
+
   // --- NOVA ABA: DESEMPENHO E GAMIFICAÇÃO ---
   function mostrarDesempenho(el) {
     modoFiltroAvancado = false;
     modoDesempenho = true;
 
-    // Atualiza Abas
     document.querySelectorAll('.wg-tab-btn').forEach(btn => btn.classList.remove('active-tab'));
     if(el) el.classList.add('active-tab');
 
-    // Atualiza Títulos
     document.getElementById('titulo-lista').innerText = "Meu Desempenho e Medalhas";
     document.getElementById('subtitulo-lista').innerText = "Acompanhe seus pontos de agilidade e conquistas";
 
-    // Oculta lista, mostra painel
     document.getElementById('lista-tarefas').classList.add('hidden');
     const area = document.getElementById('area-desempenho');
     area.classList.remove('hidden');
@@ -452,7 +632,6 @@
     area.innerHTML = `<div class="flex flex-col items-center justify-center h-40 text-slate-400"><i data-lucide="loader-2" class="w-8 h-8 animate-spin mb-2"></i><p>Carregando perfil...</p></div>`;
     lucide.createIcons();
 
-    // Busca dados no Firebase
     db.collection("usuarios").doc(auth.currentUser.uid).get().then(doc => {
       const dados = doc.data() || {};
       const pontos = dados.pontosAgilidade || 0;
@@ -484,7 +663,6 @@
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
       `;
 
-      // Regras das Medalhas
       if (resolvidos >= 1) {
           html += htmlMedalha('Primeiro Sangue', 'Resolveu seu primeiro chamado!', 'award', 'text-yellow-400', 'bg-yellow-400/10', 'border-yellow-400/30');
       } else {
@@ -536,7 +714,7 @@
     
     document.querySelectorAll('.wg-tab-btn').forEach(btn => btn.classList.remove('active-tab'));
     document.getElementById('titulo-lista').innerText = "Resultados da Busca";
-    document.getElementById('subtitulo-lista').innerText = "Exibindo os chamados baseados nos filtros";
+    document.getElementById('subtitulo-lista').innerText = "Ordenado por data de abertura";
 
     document.getElementById('area-desempenho').classList.add('hidden');
     const lista = document.getElementById('lista-tarefas');
@@ -557,7 +735,7 @@
 
     setTimeout(() => {
       let html = '';
-      const chamadosFiltrados = snapChamados.filter(c => {
+      const chamadosFiltrados = ordenarPorDataAbertura(snapChamados.filter(c => {
         let mE = true, mM = true, mS = true, mD = true;
         if (termoEmpresa) mE = (c.empresa || c.nome || '').toLowerCase().includes(termoEmpresa);
         if (termoEmail) mM = (c.email || c.usuario || c.criadoPor || '').toLowerCase().includes(termoEmail);
@@ -566,14 +744,14 @@
           else mS = (c.status === filtroStatus);
         }
         if (dataInicio || dataFim) {
-          const dt = c.criadoEm?.toDate ? c.criadoEm.toDate() : new Date(c.criadoEm || 0);
+          const dt = new Date(extrairTimestampAbertura(c) || 0);
           if (dataInicio && dt < dataInicio) mD = false;
           if (dataFim && dt > dataFim) mD = false;
         }
         return mE && mM && mS && mD;
-      });
+      }));
 
-      const agendamentosFiltrados = snapAgendamentos.filter(a => {
+      const agendamentosFiltrados = ordenarPorDataAbertura(snapAgendamentos.filter(a => {
         let mE = true, mM = true, mS = true, mD = true;
         if (termoEmpresa) mE = (a.cliente || '').toLowerCase().includes(termoEmpresa);
         if (termoEmail) mM = (a.email || a.usuario || '').toLowerCase().includes(termoEmail);
@@ -583,12 +761,12 @@
           if (filtroStatus === 'Resolvido') mS = (a.status === 'Finalizado');
         }
         if (dataInicio || dataFim) {
-          const dt = new Date(a.data + 'T12:00:00');
+          const dt = new Date(extrairTimestampAbertura(a) || 0);
           if (dataInicio && dt < dataInicio) mD = false;
           if (dataFim && dt > dataFim) mD = false;
         }
         return mE && mM && mS && mD;
-      });
+      }));
 
       if (chamadosFiltrados.length > 0) {
         html += `<h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-3 mt-2">Chamados (${chamadosFiltrados.length})</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">`;
@@ -615,6 +793,7 @@
     document.getElementById('filtro-status').value = '';
     document.getElementById('filtro-data-inicio').value = '';
     document.getElementById('filtro-data-fim').value = '';
+    document.getElementById('filtro-ordem-data').value = 'desc';
     const btnAbertos = document.querySelector('#nav-buttons button:first-child');
     if (btnAbertos) btnAbertos.click();
   }
@@ -627,9 +806,10 @@
   function mostrarTarefas(statusFiltro, el, isUpdate = false) {
     modoFiltroAvancado = false;
     modoDesempenho = false;
+    abaStatusAtual = statusFiltro;
     
     document.getElementById('titulo-lista').innerText = "Fila de Atendimento";
-    document.getElementById('subtitulo-lista').innerText = "Gerencie os tickets ativos";
+    document.getElementById('subtitulo-lista').innerText = "Ordenado por data de abertura";
 
     if (!isUpdate) {
       document.querySelectorAll('.wg-tab-btn').forEach(btn => btn.classList.remove('active-tab'));
@@ -649,13 +829,13 @@
 
     setTimeout(() => {
       let html = '';
-      const cF = snapChamados.filter(c => c.status === sC);
+      const cF = ordenarPorDataAbertura(snapChamados.filter(c => c.status === sC));
       if (cF.length > 0) {
         html += `<h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-3 mt-2">Tickets Suporte</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">`;
         cF.forEach(c => html += gerarHTMLChamado(c));
         html += `</div>`;
       }
-      const aF = snapAgendamentos.filter(a => a.status === sA || (sA === 'Aberto' && a.status === 'Agendado'));
+      const aF = ordenarPorDataAbertura(snapAgendamentos.filter(a => a.status === sA || (sA === 'Aberto' && a.status === 'Agendado')));
       if (aF.length > 0) {
         html += `<h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-3 mt-6">Agendamentos</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">`;
         aF.forEach(a => html += gerarHTMLAgendamento(a));
@@ -730,34 +910,87 @@
     return { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/20' };
   }
 
-  // --- ALTERAÇÃO: LÓGICA DE GAMIFICAÇÃO NO MUDAR STATUS ---
-  function mudarStatus(col, id, nS) {
-    db.collection(col).doc(id).update({ status: nS })
-      .then(() => {
-        showToast(`Status alterado para: ${nS}`);
-        
-        // Se a tarefa foi Finalizada/Resolvida, adiciona pontos ao técnico logado
-        if (nS === 'Resolvido' || nS === 'Finalizado') {
-            const userId = auth.currentUser.uid;
-            db.collection("usuarios").doc(userId).update({
-                pontosAgilidade: firebase.firestore.FieldValue.increment(10),
-                chamadosResolvidos: firebase.firestore.FieldValue.increment(1)
-            }).then(() => {
-                showToast('+10 Pontos de Agilidade ganhos!', 'info');
-            }).catch(err => {
-                console.error("Erro ao computar pontos:", err);
-                // Pode dar erro caso os campos ainda não existam no doc do usuário.
-                // Nesse caso, o ideal é o Firestore ter essas chaves criadas, ou usarmos set com merge.
-                db.collection("usuarios").doc(userId).set({
-                    pontosAgilidade: firebase.firestore.FieldValue.increment(10),
-                    chamadosResolvidos: firebase.firestore.FieldValue.increment(1)
-                }, { merge: true }).then(() => {
-                    showToast('+10 Pontos de Agilidade ganhos!', 'info');
-                });
-            });
-        }
-      })
-      .catch(e => showToast(e.message, 'error'));
+  // --- LÓGICA DE ATUALIZAÇÃO DE STATUS, E-MAILS AO CLIENTE E GAMIFICAÇÃO ---
+  async function mudarStatus(col, id, nS) {
+    const origemLista = col === 'chamados' ? snapChamados : snapAgendamentos;
+    const itemAtual = origemLista.find(x => x.id === id) || { id };
+
+    const ehInicio = (nS === 'Em Andamento' || nS === 'Em Atendimento');
+    const ehFinalizacao = (nS === 'Resolvido' || nS === 'Finalizado');
+
+    const updatePayload = {
+      status: nS,
+      atualizadoEm: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    if (ehInicio) updatePayload.iniciadoEm = firebase.firestore.FieldValue.serverTimestamp();
+    if (ehFinalizacao) updatePayload.finalizadoEm = firebase.firestore.FieldValue.serverTimestamp();
+
+    try {
+      await db.collection(col).doc(id).update(updatePayload);
+      showToast(`Status alterado para: ${nS}`);
+
+      const emailCliente = await resolverEmailCliente(itemAtual);
+      const idCurto = `#${String(id).slice(0, 6).toUpperCase()}`;
+
+      if (emailCliente && ehInicio) {
+        await enviarEmailSilencioso({
+          para: emailCliente,
+          cc: EMAILS_ADMIN.join(','),
+          assunto: `🛠️ Atendimento iniciado - Chamado ${idCurto} | WG Informática`,
+          html: montarHtmlInformativoCliente({
+            item: { ...itemAtual, id },
+            col,
+            tipo: 'iniciado'
+          })
+        });
+        showToast(`E-mail informativo de início enviado para ${emailCliente}`, 'info');
+      }
+
+      if (emailCliente && ehFinalizacao) {
+        // 1. E-mail informativo de finalização
+        await enviarEmailSilencioso({
+          para: emailCliente,
+          cc: EMAILS_ADMIN.join(','),
+          assunto: `✅ Atendimento finalizado - Chamado ${idCurto} | WG Informática`,
+          html: montarHtmlInformativoCliente({
+            item: { ...itemAtual, id },
+            col,
+            tipo: 'finalizado'
+          })
+        });
+
+        // 2. E-mail exclusivo de pesquisa de satisfação
+        await enviarEmailSilencioso({
+          para: emailCliente,
+          assunto: `⭐ Pesquisa de Satisfação - Chamado ${idCurto} | WG Informática`,
+          html: montarHtmlPesquisaSatisfacao({
+            item: { ...itemAtual, id },
+            col
+          })
+        });
+
+        showToast(`E-mail de conclusão e pesquisa de satisfação enviados para ${emailCliente}`, 'info');
+      }
+
+      if (ehFinalizacao && auth.currentUser) {
+        const userId = auth.currentUser.uid;
+        db.collection("usuarios").doc(userId).update({
+          pontosAgilidade: firebase.firestore.FieldValue.increment(10),
+          chamadosResolvidos: firebase.firestore.FieldValue.increment(1)
+        }).then(() => {
+          showToast('+10 Pontos de Agilidade ganhos!', 'info');
+        }).catch(() => {
+          db.collection("usuarios").doc(userId).set({
+            pontosAgilidade: firebase.firestore.FieldValue.increment(10),
+            chamadosResolvidos: firebase.firestore.FieldValue.increment(1)
+          }, { merge: true }).then(() => {
+            showToast('+10 Pontos de Agilidade ganhos!', 'info');
+          });
+        });
+      }
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
   }
 
   function formatarData(ts) {
