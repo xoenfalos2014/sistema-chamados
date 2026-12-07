@@ -300,8 +300,8 @@
     "leonardo@suporteworkgroup.com.br"
   ];
 
-  // URL da página de pesquisa de satisfação (ajuste se usar outro nome de arquivo)
-  const PAGINA_PESQUISA_SATISFACAO = "pesquisa-satisfacao.html";
+  // Link oficial de avaliação no Google
+  const LINK_PESQUISA_GOOGLE = "https://g.page/r/CbaEjKXhf4hyEAE/review";
 
   const somNotificacao = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
 
@@ -549,7 +549,7 @@
     const linkChat = col === 'chamados'
       ? `${base}/chat-cliente.html?id=${encodeURIComponent(item.id)}`
       : `${base}/cliente.html`;
-    const linkPesquisa = `${base}/${PAGINA_PESQUISA_SATISFACAO}?chamado=${encodeURIComponent(item.id)}&tipo=${encodeURIComponent(col)}`;
+    const linkPesquisa = LINK_PESQUISA_GOOGLE;
 
     return `
       <div style="font:14px Arial,Helvetica,sans-serif; color:#333;">
@@ -577,22 +577,21 @@
     const nomeCliente = item.nome || item.cliente || 'Cliente';
     const idCurto = `#${String(item.id || '').slice(0, 6).toUpperCase()}`;
     const tecnicoResp = auth.currentUser?.email || 'nossa equipe técnica';
-    const base = location.origin || '';
-    const linkPesquisa = `${base}/${PAGINA_PESQUISA_SATISFACAO}?chamado=${encodeURIComponent(item.id)}&tipo=${encodeURIComponent(col)}`;
+    const linkPesquisa = LINK_PESQUISA_GOOGLE;
 
     return `
       <div style="font:14px Arial,Helvetica,sans-serif; color:#333;">
         <div style="background-color:#eff6ff; padding:22px; border-radius:8px; border-left:4px solid #2563eb;">
-          <h2 style="margin:0 0 12px; color:#1d4ed8;">⭐ Pesquisa de Satisfação - WG Informática</h2>
+          <h2 style="margin:0 0 12px; color:#1d4ed8;">⭐ Pesquisa de Satisfação no Google - WG Informática</h2>
           <p>Olá, <b>${esc(nomeCliente)}</b>!</p>
           <p>O atendimento referente ao chamado <b>${esc(idCurto)}</b> foi finalizado e gostaríamos de saber como foi a sua experiência com <b>${esc(tecnicoResp)}</b>.</p>
-          <p>Sua avaliação leva menos de 1 minuto e nos ajuda a melhorar continuamente:</p>
+          <p>Sua avaliação no Google leva menos de 1 minuto e ajuda muito a WG Informática:</p>
           <p style="margin:20px 0;">
             <a href="${esc(linkPesquisa)}" target="_blank" style="background-color:#2563eb; color:#ffffff; padding:12px 18px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
-              Avaliar Atendimento Agora
+              Avaliar no Google Agora
             </a>
           </p>
-          <p style="font-size:12px; color:#64748b;">Link direto da pesquisa:<br>${esc(linkPesquisa)}</p>
+          <p style="font-size:12px; color:#64748b;">Link direto para avaliação no Google:<br>${esc(linkPesquisa)}</p>
         </div>
         <p style="color:#94a3b8; font-size:12px; margin-top:14px;">WG Informática • Agradecemos pela confiança!</p>
       </div>`;
