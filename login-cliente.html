@@ -68,7 +68,7 @@
 
         document.getElementById("formLogin").addEventListener("submit", async (e) => {
             e.preventDefault();
-            const email = document.getElementById("loginEmail").value;
+            const email = document.getElementById("loginEmail").value.trim().toLowerCase();
             const senha = document.getElementById("loginSenha").value;
 
             try {
@@ -81,7 +81,7 @@
                     const tipo = dadosUsuario.tipo;
                     const status = dadosUsuario.status || 'ativo';
 
-                    // VERIFICAÇÃO DE BLOQUEIO DE STATUS AQUI
+                    // VERIFICAÇÃO DE BLOQUEIO DE STATUS
                     if (status === 'pausado' || status === 'excluido') {
                         await auth.signOut();
                         alert("Acesso negado. Sua conta encontra-se " + status + " no sistema.");
@@ -106,25 +106,25 @@
 
         document.getElementById("formCadastro").addEventListener("submit", async (e) => {
             e.preventDefault();
-            const email = document.getElementById("cadastroEmail").value;
+            const email = document.getElementById("cadastroEmail").value.trim().toLowerCase();
             const senha = document.getElementById("cadastroSenha").value;
 
             try {
                 const userCredential = await createUserWithEmailAndPassword(auth, email, senha);
                 const user = userCredential.user;
 
-                const nome = document.getElementById("cadastroNome").value;
+                const nome = document.getElementById("cadastroNome").value.trim();
                 await setDoc(doc(db, "usuarios", user.uid), {
                     nome: nome,
-                    email: email,
+                    email: user.email,
                     tipo: "cliente",
-                    status: "ativo" // SALVA STATUS ATIVO AUTOMATICAMENTE
+                    status: "ativo"
                 });
 
                 alert("Cadastro realizado com sucesso! Redirecionando...");
                 window.location.href = "cliente.html";
             } catch (err) {
-                alert("Erro ao cadastrar. Verifique os dados ou se o e-mail já está em uso.");
+                alert("Erro ao cadastrar: " + err.message);
                 console.error(err);
             }
         });
