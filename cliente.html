@@ -45,7 +45,7 @@
                         <span class="ml-2">Eu li e concordo com a <a href="politica-privacidade.html" target="_blank" class="text-teal-400 hover:underline">Política de Privacidade</a>.</span>
                     </label>
 
-                    <button type="submit" class="w-full bg-teal-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-teal-500 transition-colors shadow-lg">Enviar Chamado</button>
+                    <button type="submit" id="btn-enviar-chamado" class="w-full bg-teal-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-teal-500 transition-colors shadow-lg">Enviar Chamado</button>
                 </form>
             </div>
 
@@ -80,12 +80,9 @@
             }
             
             currentUserUid = user.uid;
-            const userEmail = user.email;
-            document.getElementById("email").value = userEmail;
+            document.getElementById("email").value = user.email;
 
-            // ==========================================
-            // MODIFICAÇÃO: Trava de Segurança em Tempo Real
-            // ==========================================
+            // Trava de Segurança em Tempo Real
             db.collection("usuarios").doc(user.uid).onSnapshot(doc => {
                 if (doc.exists) {
                     const data = doc.data();
@@ -102,50 +99,75 @@
                     
                     document.getElementById("nome").value = data.nome || '';
                 } else {
-                    // Prevenção extra caso o documento do usuário seja apagado direto no Firebase
-                    auth.signOut();
+                    console.warn("Documento do usuário não encontrado em 'usuarios'.");
+                    auth.signOut().then(() => {
+                        alert("Cadastro de usuário incompleto. Faça o cadastro novamente.");
+                        window.location.href = "login-cliente.html";
+                    });
                 }
+            }, err => {
+                console.error("Erro ao verificar status do usuário:", err);
             });
 
+            // Leitura dos chamados corrigida (sem depender de índice composto no Firestore)
             db.collection("chamados").where("usuarioId", "==", user.uid)
-                .orderBy("criadoEm", "desc")
                 .onSnapshot(snapshot => {
                     const lista = document.getElementById("lista-chamados");
                     lista.innerHTML = "";
                     if (snapshot.empty) {
                         lista.innerHTML = "<p class='text-slate-400'>Você ainda não abriu chamados.</p>";
                     } else {
-                        snapshot.forEach(doc => {
-                            const c = doc.data();
-                            const criadoEm = c.criadoEm ? c.criadoEm.toDate().toLocaleString('pt-BR') : 'Data inválida';
+                        const chamados = [];
+                        snapshot.forEach(doc => chamados.push({ id: doc.id, ...doc.data() }));
+
+                        // Ordena do mais recente para o mais antigo no próprio navegador
+                        chamados.sort((a, b) => {
+                            const tA = a.criadoEm ? a.criadoEm.toMillis() : 0;
+                            const tB = b.criadoEm ? b.criadoEm.toMillis() : 0;
+                            return tB - tA;
+                        });
+
+                        chamados.forEach(c => {
+                            const criadoEm = c.criadoEm ? c.criadoEm.toDate().toLocaleString('pt-BR') : 'Agora mesmo';
                             const card = document.createElement('div');
                             card.className = "bg-slate-800 p-4 rounded-lg shadow-md border-l-4 border-teal-500";
                             card.innerHTML = `
                                 <p class="text-xs text-slate-400">${criadoEm} - Status: <span class="font-semibold">${c.status}</span></p>
                                 <p class="text-slate-300 mt-1"><b>${c.setor}</b> — ${c.mensagem}</p>
-                                <button class="mt-2 bg-teal-700 text-white font-semibold px-3 py-1 rounded-md hover:bg-teal-600 transition-colors text-sm" onclick="abrirChat('${doc.id}')">💬 Chat</button>
+                                <button class="mt-2 bg-teal-700 text-white font-semibold px-3 py-1 rounded-md hover:bg-teal-600 transition-colors text-sm" onclick="abrirChat('${c.id}')">💬 Chat</button>
                             `;
                             lista.appendChild(card);
-                        }, (err) => {
-                    console.error('Erro ao ler chamados do cliente:', err);
-                });
+                        });
                     }
+                }, err => {
+                    console.error('Erro ao ler chamados do cliente:', err);
                 });
         });
 
         document.getElementById("form-chamado").addEventListener("submit", async (e) => {
             e.preventDefault();
 
+            if (!currentUserUid) {
+                alert("Sessão expirada. Faça login novamente.");
+                window.location.href = "login-cliente.html";
+                return;
+            }
+
             if (!document.getElementById("lgpd-consentimento").checked) {
                 alert("Você precisa aceitar a Política de Privacidade para continuar.");
                 return;
             }
 
-            const nome = document.getElementById("nome").value;
-            const email = document.getElementById("email").value;
-            const setor = document.getElementById("setor").value;
-            const mensagem = document.getElementById("mensagem").value;
-            const empresa = document.getElementById("empresa").value;
+            const btnSubmit = document.getElementById("btn-enviar-chamado");
+            const textoOriginal = btnSubmit.innerText;
+            btnSubmit.disabled = true;
+            btnSubmit.innerText = "Enviando chamado...";
+
+            const nome = document.getElementById("nome").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const setor = document.getElementById("setor").value.trim();
+            const mensagem = document.getElementById("mensagem").value.trim();
+            const empresa = document.getElementById("empresa").value.trim();
             const chamadoId = db.collection("chamados").doc().id;
 
             const chamadoData = {
@@ -163,38 +185,47 @@
                 criadoEm: firebase.firestore.FieldValue.serverTimestamp()
             };
 
-            await db.collection("chamados").doc(chamadoId).set(chamadoData);
-
-            // === DISPARO DE E-MAIL RESTAURADO ===
             try {
-                const idCurto = chamadoId.slice(0, 6).toUpperCase();
-                const base = location.origin;
-                await enviarEmailSilencioso({
-                    para: EMAILS_TECNICOS.join(','),
-                    cc: EMAILS_ADMIN.join(','),
-                    assunto: `🔔 Novo chamado #${idCurto} – ${empresa}`,
-                    html: montarHtmlNovoChamado({
-                        id: chamadoId,
-                        idCurto,
-                        cliente: nome,
-                        email: email,
-                        empresa,
-                        setor,
-                        descricao: mensagem,
-                        status: 'Aberto',
-                        linkTecnico: `${base}/tecnico.html?chamado=${chamadoId}`,
-                        linkAdmin: `${base}/admin.html?chamado=${chamadoId}`,
-                        linkChat: `${base}/chat-cliente.html?id=${chamadoId}`
-                    }),
-                    replyTo: email || ''
-                });
-            } catch (err) {
-                console.error('Falha ao disparar e-mail do novo chamado:', err);
-            }
+                // 1. Grava no Firestore
+                await db.collection("chamados").doc(chamadoId).set(chamadoData);
 
-            alert("Chamado enviado com sucesso!");
-            document.getElementById("form-chamado").reset();
-            document.getElementById("email").value = auth.currentUser.email; // Preenche o e-mail novamente
+                // 2. Dispara o e-mail
+                try {
+                    const idCurto = chamadoId.slice(0, 6).toUpperCase();
+                    const base = location.origin;
+                    await enviarEmailSilencioso({
+                        para: EMAILS_TECNICOS.join(','),
+                        cc: EMAILS_ADMIN.join(','),
+                        assunto: `🔔 Novo chamado #${idCurto} – ${empresa}`,
+                        html: montarHtmlNovoChamado({
+                            id: chamadoId,
+                            idCurto,
+                            cliente: nome,
+                            email: email,
+                            empresa,
+                            setor,
+                            descricao: mensagem,
+                            status: 'Aberto',
+                            linkTecnico: `${base}/tecnico.html?chamado=${chamadoId}`,
+                            linkAdmin: `${base}/admin.html?chamado=${chamadoId}`,
+                            linkChat: `${base}/chat-cliente.html?id=${chamadoId}`
+                        }),
+                        replyTo: email || ''
+                    });
+                } catch (err) {
+                    console.error('Chamado salvo, mas falhou ao disparar e-mail do novo chamado:', err);
+                }
+
+                alert("Chamado enviado com sucesso!");
+                document.getElementById("form-chamado").reset();
+                document.getElementById("email").value = auth.currentUser.email;
+            } catch (err) {
+                console.error("Erro ao salvar chamado:", err);
+                alert("Erro ao enviar chamado: " + err.message);
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = textoOriginal;
+            }
         });
 
         function abrirChat(chamadoId) {
@@ -264,7 +295,6 @@
         const GAS_URL = "https://script.google.com/macros/s/AKfycbz2U9j696QVojXt00lnsfcLO2rUgDA8AptLlTbPsRuAO8KrrOCDpHE-Cx8FYMeXf4F86A/exec";
         const GAS_SECRET = "!Plokij789";
 
-        // LISTA ATUALIZADA: Inclui 'leonardo@suporteworkgroup.com.br' e mantém todos os outros.
         const EMAILS_TECNICOS = [
             "xoenfalos2014@gmail.com",
             "kassyo@suporteworkgroup.com.br",
@@ -272,10 +302,9 @@
             "lfsgdas@gmail.com",
             "malaquias@suporteworkgroup.com.br",
             "rlkbubu70@gmail.com",
-            "leonardo@suporteworkgroup.com.br" // Adicionado o e-mail de Leonardo
+            "leonardo@suporteworkgroup.com.br"
         ];
         
-        // E-MAILS DE ADMINISTRAÇÃO (CC) - Mantidos para o CC
         const EMAILS_ADMIN = [
             "xoenfalos2014@gmail.com",
             "kassyo@suporteworkgroup.com.br"
