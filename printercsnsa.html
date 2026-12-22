@@ -1,0 +1,1837 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle de Impressoras - CSNSA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .modal-backdrop { background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(2px); }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Cabeçalho -->
+  <header class="bg-gradient-to-r from-slate-900 via-brand-900 to-slate-900 text-white shadow-lg no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-blue-600/30 border border-blue-400/30 flex items-center justify-center text-xl shadow-inner shrink-0">
+          <i class="fa-solid fa-print text-blue-200"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-tight">Controle de Impressoras - CSNSA</h1>
+          <p class="text-xs text-blue-200 font-medium">Casa de Saúde Nossa Senhora Auxiliadora • Gestão de Peças, Manutenção &amp; Setores</p>
+          <div class="flex flex-wrap items-center gap-2 mt-1">
+            <span id="save-status-indicator" class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+              <i class="fa-solid fa-circle-check"></i> Carregando dados salvos...
+            </span>
+            <span id="save-records-counter" class="text-[11px] text-blue-200/90 font-medium">0 impressoras · 0 manutenções · 0 movimentações</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ações Rápidas do Cabeçalho -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openPrinterModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-plus"></i> Nova Impressora
+        </button>
+        <button onclick="openMaintenanceModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-screwdriver-wrench"></i> Registrar Troca
+        </button>
+        <button onclick="openTransferModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-right-left"></i> Movimentar
+        </button>
+        <button onclick="manualSave()" title="Forçar salvamento manual agora" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/50 text-white text-xs font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-floppy-disk"></i> Salvar Agora
+        </button>
+        <button onclick="exportJSON()" title="Baixar backup completo (.JSON)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-400/40 text-emerald-200 text-xs font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-download"></i> Exportar (.JSON)
+        </button>
+        <label title="Restaurar backup anterior (.JSON)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-indigo-400/40 text-indigo-200 text-xs font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-upload"></i> Importar (.JSON)
+          <input type="file" accept=".json" class="hidden" onchange="handleImportJSONSelection(event)">
+        </label>
+        <button onclick="reloadInitial6Records()" title="Garante que as 6 impressoras padrão (22/12/2026) estejam cadastradas sem apagar histórico" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-blue-400/30 text-blue-100 text-xs font-semibold transition shadow-sm cursor-pointer">
+          <i class="fa-solid fa-rotate"></i> Recarregar 6 Setores
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Abas -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-3 overflow-x-auto">
+      <div class="flex items-center gap-2">
+        <button data-tab="dashboard" class="tab-btn bg-blue-600 text-white whitespace-nowrap px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-chart-pie"></i> Visão Geral
+        </button>
+        <button data-tab="printers" class="tab-btn text-blue-100 hover:bg-blue-700/50 whitespace-nowrap px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-print"></i> Impressoras
+          <span id="badge-printers" class="px-2 py-0.5 text-[11px] rounded-full bg-white/20 font-bold">0</span>
+        </button>
+        <button data-tab="maintenance" class="tab-btn text-blue-100 hover:bg-blue-700/50 whitespace-nowrap px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-screwdriver-wrench"></i> Peças &amp; Manutenção
+          <span id="badge-maintenance" class="px-2 py-0.5 text-[11px] rounded-full bg-white/20 font-bold">0</span>
+        </button>
+        <button data-tab="transfers" class="tab-btn text-blue-100 hover:bg-blue-700/50 whitespace-nowrap px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-right-left"></i> Movimentações
+          <span id="badge-transfers" class="px-2 py-0.5 text-[11px] rounded-full bg-white/20 font-bold">0</span>
+        </button>
+        <button data-tab="backup" class="tab-btn text-blue-100 hover:bg-blue-700/50 whitespace-nowrap px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-database"></i> Backup / Dados
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Toast de Notificação -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- ABA 1: VISÃO GERAL / DASHBOARD -->
+    <section id="tab-dashboard" class="tab-section space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Impressoras</p>
+            <p id="stat-total-printers" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p id="stat-active-printers" class="text-xs text-emerald-600 font-medium mt-1">0 ativas</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-blue-50 text-brand-700 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-print"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Trocas / Manutenções</p>
+            <p id="stat-total-maint" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p class="text-xs text-slate-500 font-medium mt-1">Registros salvos</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-screwdriver-wrench"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Movimentações</p>
+            <p id="stat-total-transfers" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p class="text-xs text-slate-500 font-medium mt-1">Entre setores</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-right-left"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Série / MAC Pendentes</p>
+            <p id="stat-pending-ids" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
+            <p class="text-xs text-slate-500 font-medium mt-1">Aguardando preenchimento</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Últimas Trocas e Movimentações -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-emerald-600"></i> Últimas Manutenções / Trocas
+            </h2>
+            <button onclick="switchTab('maintenance')" class="text-xs font-semibold text-brand-700 hover:underline cursor-pointer">Ver todas</button>
+          </div>
+          <div id="dashboard-recent-maint" class="divide-y divide-slate-100 text-sm"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-truck-arrow-right text-amber-600"></i> Últimas Movimentações
+            </h2>
+            <button onclick="switchTab('transfers')" class="text-xs font-semibold text-brand-700 hover:underline cursor-pointer">Ver todas</button>
+          </div>
+          <div id="dashboard-recent-transfers" class="divide-y divide-slate-100 text-sm"></div>
+        </div>
+      </div>
+
+      <!-- Atalho Rápido de Ações por Impressora na Tela Inicial -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <i class="fa-solid fa-bolt text-brand-700"></i> Acesso Rápido às Impressoras
+          </h2>
+          <button onclick="switchTab('printers')" class="text-xs font-semibold text-brand-700 hover:underline cursor-pointer">Abrir lista completa</button>
+        </div>
+        <div id="dashboard-quick-printers" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4"></div>
+      </div>
+    </section>
+
+    <!-- ABA 2: IMPRESSORAS CADASTRADAS -->
+    <section id="tab-printers" class="tab-section hidden space-y-5">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1">
+          <input id="filter-printer-search" type="text" placeholder="Buscar por Setor, Modelo, Série, MAC ou Patrimônio..." class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm w-full sm:w-80 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <select id="filter-printer-sector" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Todos os Setores</option>
+          </select>
+          <select id="filter-printer-status" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Todos os Status</option>
+            <option value="Ativa">Ativa</option>
+            <option value="Manutenção">Manutenção</option>
+            <option value="Reserva">Reserva</option>
+            <option value="Baixada">Baixada</option>
+          </select>
+          <button onclick="clearPrinterFilters()" class="px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer">Limpar</button>
+        </div>
+        <button onclick="openPrinterModal()" class="px-4 py-2.5 rounded-xl bg-brand-800 hover:bg-brand-900 text-white text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-plus"></i> Nova Impressora
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                <th class="px-5 py-3.5 font-semibold">Setor</th>
+                <th class="px-5 py-3.5 font-semibold">Marca / Modelo</th>
+                <th class="px-5 py-3.5 font-semibold">Série / MAC</th>
+                <th class="px-5 py-3.5 font-semibold">Patrimônio / IP</th>
+                <th class="px-5 py-3.5 font-semibold">Status</th>
+                <th class="px-5 py-3.5 font-semibold text-right no-print">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="printers-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: PEÇAS & MANUTENÇÃO -->
+    <section id="tab-maintenance" class="tab-section hidden space-y-5">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1">
+          <input id="filter-maint-search" type="text" placeholder="Buscar por Setor, Peça, Técnico ou Observação..." class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <select id="filter-maint-part" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">Todas as Peças</option>
+            <option value="Kit Fusor Original">Kit Fusor Original</option>
+            <option value="Kit Fusor Compatível">Kit Fusor Compatível</option>
+            <option value="Kit Cilindro Compatível">Kit Cilindro Compatível</option>
+            <option value="Toner">Toner</option>
+            <option value="Cilindro">Cilindro</option>
+            <option value="Rolo Pressor">Rolo Pressor</option>
+            <option value="Película do Fusor">Película do Fusor</option>
+            <option value="Rolete de Papel">Rolete de Papel</option>
+            <option value="Fonte">Fonte</option>
+            <option value="Placa Lógica">Placa Lógica</option>
+            <option value="Limpeza Interna">Limpeza Interna</option>
+          </select>
+          <input id="filter-maint-start" type="date" title="Data inicial" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <input id="filter-maint-end" type="date" title="Data final" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <button onclick="clearMaintFilters()" class="px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer">Limpar</button>
+        </div>
+        <button onclick="openMaintenanceModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-plus"></i> Registrar Troca / Manutenção
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                <th class="px-5 py-3.5 font-semibold">Data</th>
+                <th class="px-5 py-3.5 font-semibold">Setor / Equipamento</th>
+                <th class="px-5 py-3.5 font-semibold">Peças Trocadas</th>
+                <th class="px-5 py-3.5 font-semibold">Tipo</th>
+                <th class="px-5 py-3.5 font-semibold">Técnico / Obs.</th>
+                <th class="px-5 py-3.5 font-semibold text-right no-print">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="maint-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: MOVIMENTAÇÃO ENTRE SETORES -->
+    <section id="tab-transfers" class="tab-section hidden space-y-5">
+      <!-- Guia Rápido de Como Funciona -->
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 no-print">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-900 flex items-center justify-center shrink-0 mt-0.5">
+            <i class="fa-solid fa-circle-info"></i>
+          </div>
+          <div class="text-xs text-slate-700 leading-relaxed">
+            <p class="font-bold text-slate-900 text-sm mb-0.5">Como funciona a Movimentação entre Setores:</p>
+            <p>
+              <strong>1.</strong> Clique em <strong>Registrar Movimentação</strong> e escolha a impressora.
+              <strong>2.</strong> O sistema mostra automaticamente o <strong>Setor Atual (Origem)</strong>.
+              <strong>3.</strong> Informe o <strong>Novo Setor (Destino)</strong>, o <strong>Tipo</strong> e o <strong>Responsável</strong>.
+              <strong>4.</strong> Ao confirmar, o cadastro da impressora é atualizado na hora e <strong>todo o trajeto (De → Para) fica salvo permanentemente neste histórico</strong>.
+            </p>
+          </div>
+        </div>
+        <button onclick="openTransferModal()" class="shrink-0 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs sm:text-sm font-bold transition shadow-sm flex items-center justify-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-right-left"></i> Nova Movimentação
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1">
+          <input id="filter-transfer-search" type="text" placeholder="Buscar por Setor, Série, Motivo ou Responsável..." class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <select id="filter-transfer-sector" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="">Todos os Setores</option>
+          </select>
+          <input id="filter-transfer-start" type="date" title="Data inicial" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <input id="filter-transfer-end" type="date" title="Data final" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <button onclick="clearTransferFilters()" class="px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer">Limpar</button>
+        </div>
+        <button onclick="openTransferModal()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-right-left"></i> Registrar Movimentação
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                <th class="px-5 py-3.5 font-semibold">Data / Hora</th>
+                <th class="px-5 py-3.5 font-semibold">Impressora</th>
+                <th class="px-5 py-3.5 font-semibold">Trajeto (De → Para)</th>
+                <th class="px-5 py-3.5 font-semibold">Tipo / Status</th>
+                <th class="px-5 py-3.5 font-semibold">Motivo / Obs.</th>
+                <th class="px-5 py-3.5 font-semibold">Responsável</th>
+                <th class="px-5 py-3.5 font-semibold text-right no-print">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="transfers-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 5: BACKUP / DADOS -->
+    <section id="tab-backup" class="tab-section hidden space-y-6 no-print">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl mb-4">
+              <i class="fa-solid fa-file-csv"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">Exportar Manutenções (.CSV)</h3>
+            <p class="text-xs text-slate-500 mt-1">Baixe o histórico completo de manutenções e trocas de peças compatível com Excel (UTF-8 com BOM).</p>
+          </div>
+          <button onclick="exportMaintenancesCSV()" class="mt-5 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-download mr-1.5"></i> Exportar Histórico de Manutenções (.CSV)
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl mb-4">
+              <i class="fa-solid fa-truck-ramp-box"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">Exportar Movimentações (.CSV)</h3>
+            <p class="text-xs text-slate-500 mt-1">Baixe o histórico completo de transferências entre setores (De → Para) compatível com Excel.</p>
+          </div>
+          <button onclick="exportMovementsCSV()" class="mt-5 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-download mr-1.5"></i> Exportar Histórico de Movimentações (.CSV)
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-brand-700 flex items-center justify-center text-xl mb-4">
+              <i class="fa-solid fa-file-code"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">Exportar Backup (.JSON)</h3>
+            <p class="text-xs text-slate-500 mt-1">Baixe um arquivo único com todas as impressoras, histórico de manutenções e movimentações.</p>
+          </div>
+          <button onclick="exportJSON()" class="mt-5 w-full py-2.5 rounded-xl bg-brand-800 hover:bg-brand-900 text-white text-sm font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-download mr-1.5"></i> Exportar Backup (.JSON)
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl mb-4">
+              <i class="fa-solid fa-upload"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">Importar Backup (.JSON)</h3>
+            <p class="text-xs text-slate-500 mt-1">Carregue e restaure um backup .JSON anterior com confirmação segura via modal.</p>
+          </div>
+          <label class="mt-5 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition text-center cursor-pointer block">
+            <i class="fa-solid fa-file-import mr-1.5"></i> Importar Backup (.JSON)
+            <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="handleImportJSONSelection(event)">
+          </label>
+        </div>
+
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-xl mb-4">
+              <i class="fa-solid fa-print"></i>
+            </div>
+            <h3 class="font-bold text-slate-900">Imprimir Relatório</h3>
+            <p class="text-xs text-slate-500 mt-1">Gere uma versão limpa para impressão ou salvar em PDF pelo navegador.</p>
+          </div>
+          <button onclick="printReport()" class="mt-5 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-print mr-1.5"></i> Imprimir / PDF
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-rose-200 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl mb-4">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="font-bold text-rose-900">Restaurar Padrão Inicial</h3>
+            <p class="text-xs text-slate-500 mt-1">Apaga alterações locais e volta aos 6 cadastros iniciais de 22/12/2026.</p>
+          </div>
+          <button onclick="openModal('modal-confirm-reset')" class="mt-5 w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-rotate-left mr-1.5"></i> Restaurar Padrão
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Rodapé -->
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 no-print">
+    Controle de Impressoras - CSNSA (Casa de Saúde Nossa Senhora Auxiliadora) • Persistência automática localStorage v4 (3 coleções)
+  </footer>
+
+  <!-- Modal: Cadastrar / Editar Impressora (Edição Total) -->
+  <div id="modal-printer" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 bg-brand-900 text-white flex items-center justify-between shrink-0">
+        <h3 id="modal-printer-title" class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-print"></i> Nova Impressora
+        </h3>
+        <button onclick="closeModal('modal-printer')" class="text-blue-200 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="form-printer" class="p-6 overflow-y-auto space-y-4">
+        <input type="hidden" id="printer-id">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Setor *</label>
+            <input id="printer-sector" type="text" required placeholder="Ex: CTI, RH, Laboratório..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status *</label>
+            <select id="printer-status" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <option value="Ativa">Ativa</option>
+              <option value="Manutenção">Manutenção</option>
+              <option value="Reserva">Reserva</option>
+              <option value="Baixada">Baixada</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Marca / Fabricante *</label>
+            <input id="printer-brand" type="text" required placeholder="Ex: Brother, HP, Epson..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Modelo *</label>
+            <input id="printer-model" type="text" required placeholder="Ex: DCP-L5652DN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Número de Série *</label>
+            <input id="printer-serial" type="text" required placeholder="Ex: U64293..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Endereço MAC *</label>
+            <input id="printer-mac" type="text" required placeholder="Ex: 00:1A:2B:3C:4D:5E" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Patrimônio</label>
+            <input id="printer-asset" type="text" placeholder="Ex: CSNSA-0102" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">IP / Hostname</label>
+            <input id="printer-ip" type="text" placeholder="Ex: 192.168.1.50" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Observações</label>
+          <textarea id="printer-notes" rows="2" placeholder="Informações adicionais sobre o equipamento..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-printer')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-800 hover:bg-brand-900 text-white cursor-pointer">Salvar Impressora</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar / Editar Manutenção -->
+  <div id="modal-maintenance" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 bg-emerald-700 text-white flex items-center justify-between shrink-0">
+        <h3 id="modal-maint-title" class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-screwdriver-wrench"></i> Registrar Troca / Manutenção
+        </h3>
+        <button onclick="closeModal('modal-maintenance')" class="text-emerald-100 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="form-maintenance" class="p-6 overflow-y-auto space-y-4">
+        <input type="hidden" id="maint-id">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Impressora / Setor *</label>
+            <select id="maint-printer" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Data *</label>
+            <input id="maint-date" type="date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tipo *</label>
+            <select id="maint-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+              <option value="Troca de Peças">Troca de Peças</option>
+              <option value="Preventiva">Preventiva</option>
+              <option value="Corretiva">Corretiva</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-2">Peças Trocadas *</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Kit Fusor Original" class="rounded text-emerald-600"> Kit Fusor Original
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Kit Fusor Compatível" class="rounded text-emerald-600"> Kit Fusor Compatível
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Kit Cilindro Compatível" class="rounded text-emerald-600"> Kit Cilindro Compatível
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Toner" class="rounded text-emerald-600"> Toner
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Cilindro" class="rounded text-emerald-600"> Cilindro
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Rolo Pressor" class="rounded text-emerald-600"> Rolo Pressor
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Película do Fusor" class="rounded text-emerald-600"> Película do Fusor
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Rolete de Papel" class="rounded text-emerald-600"> Rolete de Papel
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Fonte" class="rounded text-emerald-600"> Fonte
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Placa Lógica" class="rounded text-emerald-600"> Placa Lógica
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="maint-parts" value="Limpeza Interna" class="rounded text-emerald-600"> Limpeza Interna
+            </label>
+          </div>
+          <div class="mt-2.5">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Outra peça (opcional, separe por vírgula)</label>
+            <input id="maint-custom-part" type="text" placeholder="Ex: Scanner, Cabo flat, Engrenagem..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Técnico Responsável</label>
+          <input id="maint-tech" type="text" placeholder="Ex: TI - João" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Observações</label>
+          <textarea id="maint-notes" rows="2" placeholder="Detalhes da manutenção..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-maintenance')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">Salvar Registro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Movimentação entre Setores -->
+  <div id="modal-transfer" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 bg-amber-500 text-slate-900 flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-right-left"></i> Movimentar Impressora entre Setores
+        </h3>
+        <button onclick="closeModal('modal-transfer')" class="text-slate-800 hover:text-black text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="form-transfer" class="p-6 overflow-y-auto space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">1. Escolha a Impressora *</label>
+          <select id="transfer-printer" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></select>
+        </div>
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <span class="font-semibold text-amber-800 block">Setor Atual (Origem):</span>
+            <strong id="transfer-from-preview" class="text-slate-900 text-sm">-</strong>
+          </div>
+          <div>
+            <span class="font-semibold text-amber-800 block">Status Atual:</span>
+            <strong id="transfer-status-preview" class="text-slate-900 text-sm">-</strong>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">2. Novo Setor (Destino) *</label>
+            <input id="transfer-to" type="text" required placeholder="Ex: Recepção, UTI, Almoxarifado..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tipo de Movimentação *</label>
+            <select id="transfer-type" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+              <option value="Remanejamento">Remanejamento definitivo</option>
+              <option value="Substituição Temporária">Substituição temporária</option>
+              <option value="Envio para Manutenção">Envio para manutenção</option>
+              <option value="Retorno de Manutenção">Retorno de manutenção</option>
+              <option value="Empréstimo">Empréstimo entre setores</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Data *</label>
+            <input id="transfer-date" type="date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status após mover *</label>
+            <select id="transfer-new-status" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+              <option value="Ativa">Ativa</option>
+              <option value="Manutenção">Manutenção</option>
+              <option value="Reserva">Reserva</option>
+              <option value="Baixada">Baixada</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">3. Motivo / Detalhes da Transferência</label>
+          <input id="transfer-reason" type="text" placeholder="Ex: Impressora do CTI parou e foi substituída pela reserva" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Responsável pela Movimentação</label>
+          <input id="transfer-resp" type="text" placeholder="Nome de quem retirou / entregou" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-transfer')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 cursor-pointer">Confirmar e Salvar no Histórico</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Histórico Individual da Impressora -->
+  <div id="modal-history" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden max-h-[88vh] flex flex-col">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <h3 id="history-modal-title" class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-clock-rotate-left text-blue-300"></i> Histórico da Impressora
+        </h3>
+        <div class="flex items-center gap-2">
+          <button onclick="window.print()" class="no-print px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-white cursor-pointer">
+            <i class="fa-solid fa-print mr-1"></i> Imprimir
+          </button>
+          <button onclick="closeModal('modal-history')" class="text-slate-300 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+        </div>
+      </div>
+      <div id="history-modal-body" class="p-6 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Exclusão de Impressora -->
+  <div id="modal-confirm-delete-printer" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 bg-rose-600 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation"></i> Excluir Impressora
+        </h3>
+        <button onclick="closeModal('modal-confirm-delete-printer')" class="text-rose-100 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-slate-700">Tem certeza que deseja excluir esta impressora do cadastro?</p>
+        <div id="delete-printer-summary" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium space-y-1"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-confirm-delete-printer')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="button" onclick="confirmDeletePrinter()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">Sim, Excluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Exclusão de Manutenção -->
+  <div id="modal-confirm-delete-maint" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 bg-rose-600 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation"></i> Excluir Manutenção
+        </h3>
+        <button onclick="closeModal('modal-confirm-delete-maint')" class="text-rose-100 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-slate-700">Tem certeza que deseja excluir este registro de manutenção / troca de peças?</p>
+        <div id="delete-maint-summary" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium space-y-1"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-confirm-delete-maint')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="button" onclick="confirmDeleteMaintenance()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">Sim, Excluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Exclusão de Movimentação -->
+  <div id="modal-confirm-delete-transfer" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 bg-rose-600 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation"></i> Excluir Movimentação
+        </h3>
+        <button onclick="closeModal('modal-confirm-delete-transfer')" class="text-rose-100 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-slate-700">Tem certeza que deseja excluir este registro de movimentação entre setores?</p>
+        <div id="delete-transfer-summary" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium space-y-1"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-confirm-delete-transfer')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="button" onclick="confirmDeleteTransfer()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">Sim, Excluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Restauração de Fábrica -->
+  <div id="modal-confirm-reset" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 bg-rose-700 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-rotate-left"></i> Restaurar Padrão Inicial
+        </h3>
+        <button onclick="closeModal('modal-confirm-reset')" class="text-rose-100 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-slate-700">Isso irá substituir todos os dados atuais pelos 6 cadastros iniciais de 22/12/2026. Recomendamos exportar um backup .JSON antes.</p>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-confirm-reset')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="button" onclick="confirmResetFactory()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">Restaurar Padrão</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Importação de Backup (.JSON) -->
+  <div id="modal-confirm-import" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 bg-indigo-700 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-file-import"></i> Confirmar Importação de Backup
+        </h3>
+        <button onclick="cancelImportJSON()" class="text-indigo-100 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-slate-700">Deseja restaurar os dados deste arquivo de backup? Os dados atuais serão substituídos.</p>
+        <div id="import-json-summary" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium space-y-1"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="cancelImportJSON()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+          <button type="button" onclick="confirmImportJSON()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">Sim, Restaurar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Três coleções versionadas no localStorage (v4) para persistência segura e espelho offline
+    const KEY_PRINTERS = 'csnsa_printers_v4';
+    const KEY_MAINTENANCE = 'csnsa_maintenance_v4';
+    const KEY_MOVEMENTS = 'csnsa_movements_v4';
+    const KEY_LAST_SAVED = 'csnsa_last_saved_v4';
+    const LEGACY_KEY_V3 = 'csnsa_printers_v3';
+
+    // Dados iniciais garantidos: 6 impressoras e suas manutenções em 22/12/2026
+    const DEFAULT_DATA = {
+      printers: [
+        { id: 'prt-dr-marcos', sector: 'Dr. Marcos', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
+        { id: 'prt-cti', sector: 'CTI', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
+        { id: 'prt-suprimentos', sector: 'Suprimentos', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
+        { id: 'prt-rh', sector: 'RH', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
+        { id: 'prt-laboratorio', sector: 'Laboratório', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
+        { id: 'prt-ccih', sector: 'CCIH', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' }
+      ],
+      maintenances: [
+        { id: 'mnt-init-1', printerId: 'prt-dr-marcos', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Original', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Dr. Marcos - Kit fusor original + toner e cilindro' },
+        { id: 'mnt-init-2', printerId: 'prt-cti', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'CTI - Kit fusor compatível + toner + cilindro' },
+        { id: 'mnt-init-3', printerId: 'prt-suprimentos', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Cilindro Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Suprimentos - Kit cilindro compatível + toner + cilindro' },
+        { id: 'mnt-init-4', printerId: 'prt-rh', date: '2026-12-22', type: 'Troca de Peças', parts: ['Toner', 'Cilindro'], tech: 'TI', notes: 'RH - Toner e cilindro' },
+        { id: 'mnt-init-5', printerId: 'prt-laboratorio', date: '2026-12-22', type: 'Troca de Peças', parts: ['Toner', 'Cilindro'], tech: 'TI', notes: 'Laboratório - Toner e cilindro' },
+        { id: 'mnt-init-6', printerId: 'prt-ccih', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'CCIH - Kit fusor compatível + toner e cilindro' }
+      ],
+      transfers: []
+    };
+
+    let db = { printers: [], maintenances: [], transfers: [] };
+    let pendingDeletePrinterId = null;
+    let pendingDeleteMaintId = null;
+    let pendingDeleteTransferId = null;
+    let pendingImportData = null;
+
+    function uid(prefix) {
+      return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function formatDateBR(isoDate) {
+      if (!isoDate) return '-';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function getPrinterById(id) {
+      return db.printers.find(p => p.id === id) || null;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        info: 'fa-circle-info'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 ${colors[type] || colors.success}`;
+      el.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      if (!m) return;
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      if (!m) return;
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function updateSaveStatusUI(timeStr = null) {
+      const indicator = document.getElementById('save-status-indicator');
+      const counter = document.getElementById('save-records-counter');
+      const savedTime = timeStr || localStorage.getItem(KEY_LAST_SAVED) || new Date().toLocaleTimeString('pt-BR');
+      if (indicator) {
+        const cloudLabel = window.firebaseReady ? 'Sincronizado na nuvem' : 'Salvo localmente';
+        indicator.innerHTML = `<i class="fa-solid ${window.firebaseReady ? 'fa-cloud-check' : 'fa-circle-check'}"></i> ${cloudLabel} às ${savedTime}`;
+      }
+      if (counter) {
+        counter.textContent = `${db.printers.length} impressoras · ${db.maintenances.length} manutenções · ${db.transfers.length} movimentações`;
+      }
+    }
+
+    function loadDB() {
+      const savedPrinters = localStorage.getItem(KEY_PRINTERS);
+      const savedMaint = localStorage.getItem(KEY_MAINTENANCE);
+      const savedMoves = localStorage.getItem(KEY_MOVEMENTS);
+
+      if (savedPrinters !== null || savedMaint !== null || savedMoves !== null) {
+        try {
+          db = {
+            printers: savedPrinters ? JSON.parse(savedPrinters) : [],
+            maintenances: savedMaint ? JSON.parse(savedMaint) : [],
+            transfers: savedMoves ? JSON.parse(savedMoves) : []
+          };
+          updateSaveStatusUI();
+          return;
+        } catch (e) {
+          console.error('Erro ao ler storage v4:', e);
+        }
+      }
+
+      const legacyV3 = localStorage.getItem(LEGACY_KEY_V3);
+      if (legacyV3) {
+        try {
+          const parsed = JSON.parse(legacyV3);
+          if (parsed && Array.isArray(parsed.printers)) {
+            db = {
+              printers: parsed.printers,
+              maintenances: Array.isArray(parsed.maintenances) ? parsed.maintenances : [],
+              transfers: Array.isArray(parsed.transfers) ? parsed.transfers : []
+            };
+            saveDB();
+            return;
+          }
+        } catch (e) {
+          console.error('Erro ao migrar storage v3:', e);
+        }
+      }
+
+      db = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      saveDB();
+    }
+
+    function saveDB() {
+      try {
+        localStorage.setItem(KEY_PRINTERS, JSON.stringify(db.printers));
+        localStorage.setItem(KEY_MAINTENANCE, JSON.stringify(db.maintenances));
+        localStorage.setItem(KEY_MOVEMENTS, JSON.stringify(db.transfers));
+        const nowStr = new Date().toLocaleTimeString('pt-BR');
+        localStorage.setItem(KEY_LAST_SAVED, nowStr);
+        updateSaveStatusUI(nowStr);
+        if (typeof window.syncToCloud === 'function') {
+          window.syncToCloud(db);
+        }
+      } catch (e) {
+        console.error('Erro ao salvar no localStorage:', e);
+        showToast('Erro ao salvar dados no navegador. Faça um backup .JSON!', 'error');
+      }
+    }
+
+    function manualSave() {
+      saveDB();
+      showToast('Todos os dados e históricos foram salvos com sucesso!');
+    }
+
+    // Navegação entre abas
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.remove('text-blue-100', 'hover:bg-blue-700/50');
+          btn.classList.add('bg-blue-600', 'text-white');
+        } else {
+          btn.classList.remove('bg-blue-600', 'text-white');
+          btn.classList.add('text-blue-100', 'hover:bg-blue-700/50');
+        }
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Renderização Geral
+    function renderAll() {
+      document.getElementById('badge-printers').textContent = db.printers.length;
+      document.getElementById('badge-maintenance').textContent = db.maintenances.length;
+      document.getElementById('badge-transfers').textContent = db.transfers.length;
+
+      updateSaveStatusUI();
+      renderDashboard();
+      renderPrinters();
+      renderMaintenances();
+      renderTransfers();
+    }
+
+    function renderDashboard() {
+      const total = db.printers.length;
+      const active = db.printers.filter(p => p.status === 'Ativa').length;
+      const pending = db.printers.filter(p => !p.serial || p.serial === 'PENDENTE' || !p.mac || p.mac === 'PENDENTE').length;
+
+      document.getElementById('stat-total-printers').textContent = total;
+      document.getElementById('stat-active-printers').textContent = `${active} ativa${active === 1 ? '' : 's'}`;
+      document.getElementById('stat-total-maint').textContent = db.maintenances.length;
+      document.getElementById('stat-total-transfers').textContent = db.transfers.length;
+      document.getElementById('stat-pending-ids').textContent = pending;
+
+      const recentMaint = [...db.maintenances].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+      const maintBox = document.getElementById('dashboard-recent-maint');
+      if (recentMaint.length === 0) {
+        maintBox.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">Nenhuma manutenção registrada ainda.</div>`;
+      } else {
+        maintBox.innerHTML = recentMaint.map(m => {
+          const p = getPrinterById(m.printerId);
+          return `
+            <div class="px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <p class="font-semibold text-slate-800">${p ? p.sector : 'Setor removido'} <span class="text-xs font-normal text-slate-400">• ${formatDateBR(m.date)}</span></p>
+                <p class="text-xs text-slate-500">${m.parts.join(' + ')}</p>
+              </div>
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 whitespace-nowrap">${m.type || 'Troca'}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const recentMoves = [...db.transfers].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+      const movesBox = document.getElementById('dashboard-recent-transfers');
+      if (recentMoves.length === 0) {
+        movesBox.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs">Nenhuma movimentação registrada ainda.</div>`;
+      } else {
+        movesBox.innerHTML = recentMoves.map(t => {
+          const p = getPrinterById(t.printerId);
+          return `
+            <div class="px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <p class="font-semibold text-slate-800">${t.from} <i class="fa-solid fa-arrow-right text-amber-500 mx-1 text-xs"></i> ${t.to}</p>
+                <p class="text-xs text-slate-500">${p ? `${p.brand} ${p.model}` : 'Impressora'} • ${formatDateBR(t.date)}</p>
+              </div>
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 whitespace-nowrap">${t.resp || 'TI'}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const quickBox = document.getElementById('dashboard-quick-printers');
+      if (quickBox) {
+        quickBox.innerHTML = [...db.printers]
+          .sort((a, b) => a.sector.localeCompare(b.sector))
+          .map(p => `
+            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2.5">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <strong class="text-sm text-slate-900">${p.sector}</strong>
+                  ${getStatusBadge(p.status)}
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">${p.brand} ${p.model}</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="openMaintenanceModal('${p.id}')" class="flex-1 px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">
+                  <i class="fa-solid fa-screwdriver-wrench mr-1"></i> Manut.
+                </button>
+                <button onclick="openTransferModal('${p.id}')" class="flex-1 px-2 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-[11px] font-semibold cursor-pointer">
+                  <i class="fa-solid fa-right-left mr-1"></i> Mover
+                </button>
+                <button onclick="openPrinterModal('${p.id}')" class="px-2.5 py-1.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-brand-800 text-[11px] font-semibold cursor-pointer" title="Editar">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+              </div>
+            </div>
+          `).join('');
+      }
+    }
+
+    // Impressoras
+    function updatePrinterSectorFilter() {
+      const select = document.getElementById('filter-printer-sector');
+      if (!select) return;
+      const current = select.value;
+      const sectors = [...new Set(db.printers.map(p => p.sector).filter(Boolean))].sort();
+      select.innerHTML = `<option value="">Todos os Setores</option>` + sectors.map(s => `<option value="${s}">${s}</option>`).join('');
+      if (sectors.includes(current)) select.value = current;
+    }
+
+    function clearPrinterFilters() {
+      document.getElementById('filter-printer-search').value = '';
+      document.getElementById('filter-printer-sector').value = '';
+      document.getElementById('filter-printer-status').value = '';
+      renderPrinters();
+    }
+
+    function getStatusBadge(status) {
+      const map = {
+        'Ativa': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'Manutenção': 'bg-amber-50 text-amber-700 border-amber-200',
+        'Reserva': 'bg-blue-50 text-blue-700 border-blue-200',
+        'Baixada': 'bg-rose-50 text-rose-700 border-rose-200'
+      };
+      return `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${map[status] || 'bg-slate-50 text-slate-700 border-slate-200'}">${status}</span>`;
+    }
+
+    function renderPrinters() {
+      updatePrinterSectorFilter();
+      const search = (document.getElementById('filter-printer-search')?.value || '').toLowerCase();
+      const sectorFilter = document.getElementById('filter-printer-sector')?.value || '';
+      const statusFilter = document.getElementById('filter-printer-status')?.value || '';
+
+      const tbody = document.getElementById('printers-table-body');
+      const filtered = db.printers.filter(p => {
+        const text = `${p.sector} ${p.brand} ${p.model} ${p.serial} ${p.mac} ${p.asset || ''} ${p.ip || ''}`.toLowerCase();
+        const matchSearch = !search || text.includes(search);
+        const matchSector = !sectorFilter || p.sector === sectorFilter;
+        const matchStatus = !statusFilter || p.status === statusFilter;
+        return matchSearch && matchSector && matchStatus;
+      }).sort((a, b) => a.sector.localeCompare(b.sector));
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Nenhuma impressora encontrada.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(p => {
+        const isPending = !p.serial || p.serial === 'PENDENTE' || !p.mac || p.mac === 'PENDENTE';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-5 py-3.5 font-bold text-slate-900">
+              ${p.sector}
+              ${isPending ? `<span class="block text-[10px] font-semibold text-amber-600 mt-0.5"><i class="fa-solid fa-triangle-exclamation"></i> Série/MAC pendente</span>` : ''}
+            </td>
+            <td class="px-5 py-3.5">
+              <div class="font-semibold text-slate-800">${p.brand} ${p.model}</div>
+              ${p.notes ? `<div class="text-xs text-slate-400 truncate max-w-[200px]">${p.notes}</div>` : ''}
+            </td>
+            <td class="px-5 py-3.5 text-xs font-mono text-slate-700">
+              <div><span class="text-slate-400">S/N:</span> ${p.serial}</div>
+              <div><span class="text-slate-400">MAC:</span> ${p.mac}</div>
+            </td>
+            <td class="px-5 py-3.5 text-xs text-slate-600">
+              <div><span class="text-slate-400">Patr.:</span> ${p.asset || '-'}</div>
+              <div class="font-mono"><span class="text-slate-400">IP:</span> ${p.ip || '-'}</div>
+            </td>
+            <td class="px-5 py-3.5">${getStatusBadge(p.status)}</td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap no-print">
+              <div class="inline-flex items-center gap-1">
+                <button onclick="openMaintenanceModal('${p.id}')" title="Registrar troca de peças / manutenção" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer">
+                  <i class="fa-solid fa-screwdriver-wrench"></i> <span class="hidden xl:inline">Manut.</span>
+                </button>
+                <button onclick="openTransferModal('${p.id}')" title="Movimentar setor" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 transition cursor-pointer">
+                  <i class="fa-solid fa-right-left"></i> <span class="hidden xl:inline">Mover</span>
+                </button>
+                <button onclick="openHistoryModal('${p.id}')" title="Ver histórico" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer">
+                  <i class="fa-solid fa-clock-rotate-left"></i> <span class="hidden xl:inline">Hist.</span>
+                </button>
+                <button onclick="openPrinterModal('${p.id}')" title="Editar impressora" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-brand-700 bg-blue-50 hover:bg-blue-100 transition cursor-pointer">
+                  <i class="fa-solid fa-pen-to-square"></i> <span class="hidden xl:inline">Editar</span>
+                </button>
+                <button onclick="openDeletePrinterModal('${p.id}')" title="Excluir impressora" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition cursor-pointer">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('filter-printer-search').addEventListener('input', renderPrinters);
+    document.getElementById('filter-printer-sector').addEventListener('change', renderPrinters);
+    document.getElementById('filter-printer-status').addEventListener('change', renderPrinters);
+
+    function openPrinterModal(printerId = null) {
+      const form = document.getElementById('form-printer');
+      form.reset();
+      document.getElementById('printer-id').value = '';
+      if (printerId) {
+        const p = getPrinterById(printerId);
+        if (!p) return;
+        document.getElementById('modal-printer-title').innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Editar Impressora (Edição Total)`;
+        document.getElementById('printer-id').value = p.id;
+        document.getElementById('printer-sector').value = p.sector;
+        document.getElementById('printer-status').value = p.status || 'Ativa';
+        document.getElementById('printer-brand').value = p.brand || '';
+        document.getElementById('printer-model').value = p.model || '';
+        document.getElementById('printer-serial').value = p.serial || '';
+        document.getElementById('printer-mac').value = p.mac || '';
+        document.getElementById('printer-asset').value = p.asset || '';
+        document.getElementById('printer-ip').value = p.ip || '';
+        document.getElementById('printer-notes').value = p.notes || '';
+      } else {
+        document.getElementById('modal-printer-title').innerHTML = `<i class="fa-solid fa-print"></i> Nova Impressora`;
+        document.getElementById('printer-status').value = 'Ativa';
+      }
+      openModal('modal-printer');
+    }
+
+    document.getElementById('form-printer').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const id = document.getElementById('printer-id').value;
+      const newSector = document.getElementById('printer-sector').value.trim();
+      const data = {
+        sector: newSector,
+        status: document.getElementById('printer-status').value,
+        brand: document.getElementById('printer-brand').value.trim(),
+        model: document.getElementById('printer-model').value.trim(),
+        serial: document.getElementById('printer-serial').value.trim(),
+        mac: document.getElementById('printer-mac').value.trim(),
+        asset: document.getElementById('printer-asset').value.trim(),
+        ip: document.getElementById('printer-ip').value.trim(),
+        notes: document.getElementById('printer-notes').value.trim()
+      };
+
+      if (id) {
+        const idx = db.printers.findIndex(p => p.id === id);
+        if (idx !== -1) {
+          const oldSector = db.printers[idx].sector;
+          db.printers[idx] = { ...db.printers[idx], ...data };
+          if (oldSector !== newSector) {
+            db.transfers.push({
+              id: uid('trf'),
+              printerId: id,
+              date: new Date().toISOString().slice(0, 10),
+              from: oldSector,
+              to: newSector,
+              reason: 'Alteração de setor na edição do cadastro',
+              resp: 'Sistema'
+            });
+          }
+          showToast('Impressora atualizada com sucesso!');
+        }
+      } else {
+        db.printers.push({ id: uid('prt'), ...data });
+        showToast('Nova impressora cadastrada!');
+      }
+
+      saveDB();
+      renderAll();
+      closeModal('modal-printer');
+    });
+
+    function openDeletePrinterModal(id) {
+      const p = getPrinterById(id);
+      if (!p) return;
+      pendingDeletePrinterId = id;
+      document.getElementById('delete-printer-summary').innerHTML = `
+        <div><strong>Setor:</strong> ${p.sector}</div>
+        <div><strong>Equipamento:</strong> ${p.brand} ${p.model}</div>
+        <div><strong>Série:</strong> ${p.serial} | <strong>MAC:</strong> ${p.mac}</div>
+      `;
+      openModal('modal-confirm-delete-printer');
+    }
+
+    function confirmDeletePrinter() {
+      if (!pendingDeletePrinterId) return;
+      db.printers = db.printers.filter(p => p.id !== pendingDeletePrinterId);
+      pendingDeletePrinterId = null;
+      saveDB();
+      renderAll();
+      closeModal('modal-confirm-delete-printer');
+      showToast('Impressora excluída.', 'info');
+    }
+
+    // Manutenções
+    function clearMaintFilters() {
+      document.getElementById('filter-maint-search').value = '';
+      document.getElementById('filter-maint-part').value = '';
+      document.getElementById('filter-maint-start').value = '';
+      document.getElementById('filter-maint-end').value = '';
+      renderMaintenances();
+    }
+
+    function renderMaintenances() {
+      const search = (document.getElementById('filter-maint-search')?.value || '').toLowerCase();
+      const partFilter = document.getElementById('filter-maint-part')?.value || '';
+      const startDate = document.getElementById('filter-maint-start')?.value || '';
+      const endDate = document.getElementById('filter-maint-end')?.value || '';
+      const tbody = document.getElementById('maint-table-body');
+
+      const filtered = [...db.maintenances].filter(m => {
+        const p = getPrinterById(m.printerId);
+        const text = `${p ? p.sector : ''} ${p ? p.model : ''} ${m.parts.join(' ')} ${m.type || ''} ${m.tech || ''} ${m.notes || ''}`.toLowerCase();
+        const matchSearch = !search || text.includes(search);
+        const matchPart = !partFilter || m.parts.includes(partFilter);
+        const matchStart = !startDate || m.date >= startDate;
+        const matchEnd = !endDate || m.date <= endDate;
+        return matchSearch && matchPart && matchStart && matchEnd;
+      }).sort((a, b) => b.date.localeCompare(a.date));
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Nenhuma manutenção encontrada.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(m => {
+        const p = getPrinterById(m.printerId);
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-5 py-3.5 font-medium text-slate-700 whitespace-nowrap">${formatDateBR(m.date)}</td>
+            <td class="px-5 py-3.5">
+              <div class="font-bold text-slate-900">${p ? p.sector : 'Setor removido'}</div>
+              <div class="text-xs text-slate-500">${p ? `${p.brand} ${p.model}` : '-'}</div>
+            </td>
+            <td class="px-5 py-3.5">
+              <div class="flex flex-wrap gap-1">
+                ${m.parts.map(pt => `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">${pt}</span>`).join('')}
+              </div>
+            </td>
+            <td class="px-5 py-3.5 text-xs font-semibold text-slate-600">${m.type || 'Troca de Peças'}</td>
+            <td class="px-5 py-3.5 text-xs text-slate-600">
+              <div class="font-semibold text-slate-700">${m.tech || '-'}</div>
+              <div>${m.notes || ''}</div>
+            </td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap no-print">
+              <button onclick="openMaintenanceModal(null, '${m.id}')" title="Editar manutenção" class="p-2 rounded-lg text-brand-700 hover:bg-blue-50 transition cursor-pointer">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button onclick="openDeleteMaintenanceModal('${m.id}')" title="Excluir registro" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('filter-maint-search').addEventListener('input', renderMaintenances);
+    document.getElementById('filter-maint-part').addEventListener('change', renderMaintenances);
+    document.getElementById('filter-maint-start').addEventListener('change', renderMaintenances);
+    document.getElementById('filter-maint-end').addEventListener('change', renderMaintenances);
+
+    function openMaintenanceModal(printerId = null, maintId = null) {
+      const form = document.getElementById('form-maintenance');
+      form.reset();
+      document.getElementById('maint-id').value = '';
+      document.getElementById('maint-custom-part').value = '';
+
+      const select = document.getElementById('maint-printer');
+      select.innerHTML = db.printers
+        .sort((a, b) => a.sector.localeCompare(b.sector))
+        .map(p => `<option value="${p.id}">${p.sector} — ${p.brand} ${p.model}</option>`)
+        .join('');
+
+      document.querySelectorAll('input[name="maint-parts"]').forEach(cb => cb.checked = false);
+
+      if (maintId) {
+        const m = db.maintenances.find(item => item.id === maintId);
+        if (!m) return;
+        document.getElementById('modal-maint-title').innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Editar Manutenção`;
+        document.getElementById('maint-id').value = m.id;
+        select.value = m.printerId;
+        document.getElementById('maint-date').value = m.date;
+        document.getElementById('maint-type').value = m.type || 'Troca de Peças';
+        document.getElementById('maint-tech').value = m.tech || '';
+        document.getElementById('maint-notes').value = m.notes || '';
+        const checkboxValues = [];
+        document.querySelectorAll('input[name="maint-parts"]').forEach(cb => {
+          checkboxValues.push(cb.value);
+          cb.checked = m.parts.includes(cb.value);
+        });
+        const customParts = m.parts.filter(pt => !checkboxValues.includes(pt));
+        if (customParts.length > 0) {
+          document.getElementById('maint-custom-part').value = customParts.join(', ');
+        }
+      } else {
+        document.getElementById('modal-maint-title').innerHTML = `<i class="fa-solid fa-screwdriver-wrench"></i> Registrar Troca / Manutenção`;
+        document.getElementById('maint-date').value = new Date().toISOString().slice(0, 10);
+        if (printerId) select.value = printerId;
+      }
+      openModal('modal-maintenance');
+    }
+
+    document.getElementById('form-maintenance').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const id = document.getElementById('maint-id').value;
+      const checkedParts = [...document.querySelectorAll('input[name="maint-parts"]:checked')].map(cb => cb.value);
+      const customRaw = (document.getElementById('maint-custom-part')?.value || '').trim();
+      const customParts = customRaw ? customRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+      const parts = [...new Set([...checkedParts, ...customParts])];
+      if (parts.length === 0) {
+        showToast('Selecione ou informe pelo menos uma peça trocada.', 'error');
+        return;
+      }
+
+      const payload = {
+        printerId: document.getElementById('maint-printer').value,
+        date: document.getElementById('maint-date').value,
+        type: document.getElementById('maint-type').value,
+        parts,
+        tech: document.getElementById('maint-tech').value.trim(),
+        notes: document.getElementById('maint-notes').value.trim()
+      };
+
+      if (id) {
+        const idx = db.maintenances.findIndex(m => m.id === id);
+        if (idx !== -1) {
+          db.maintenances[idx] = { ...db.maintenances[idx], ...payload };
+          showToast('Registro de manutenção atualizado!');
+        }
+      } else {
+        db.maintenances.push({ id: uid('mnt'), ...payload });
+        showToast('Manutenção registrada e salva!');
+      }
+
+      saveDB();
+      renderAll();
+      closeModal('modal-maintenance');
+    });
+
+    function openDeleteMaintenanceModal(id) {
+      const m = db.maintenances.find(item => item.id === id);
+      if (!m) return;
+      const p = getPrinterById(m.printerId);
+      pendingDeleteMaintId = id;
+      document.getElementById('delete-maint-summary').innerHTML = `
+        <div><strong>Data:</strong> ${formatDateBR(m.date)}</div>
+        <div><strong>Setor:</strong> ${p ? p.sector : '-'}</div>
+        <div><strong>Peças:</strong> ${m.parts.join(' + ')}</div>
+      `;
+      openModal('modal-confirm-delete-maint');
+    }
+
+    function confirmDeleteMaintenance() {
+      if (!pendingDeleteMaintId) return;
+      db.maintenances = db.maintenances.filter(m => m.id !== pendingDeleteMaintId);
+      pendingDeleteMaintId = null;
+      saveDB();
+      renderAll();
+      closeModal('modal-confirm-delete-maint');
+      showToast('Registro de manutenção excluído.', 'info');
+    }
+
+    // Movimentações
+    function updateTransferSectorFilter() {
+      const select = document.getElementById('filter-transfer-sector');
+      if (!select) return;
+      const current = select.value;
+      const sectors = [...new Set([
+        ...db.printers.map(p => p.sector),
+        ...db.transfers.map(t => t.from),
+        ...db.transfers.map(t => t.to)
+      ].filter(Boolean))].sort();
+      select.innerHTML = `<option value="">Todos os Setores</option>` +
+        sectors.map(s => `<option value="${s}">${s}</option>`).join('');
+      if (sectors.includes(current)) select.value = current;
+    }
+
+    function clearTransferFilters() {
+      document.getElementById('filter-transfer-search').value = '';
+      document.getElementById('filter-transfer-sector').value = '';
+      document.getElementById('filter-transfer-start').value = '';
+      document.getElementById('filter-transfer-end').value = '';
+      renderTransfers();
+    }
+
+    function renderTransfers() {
+      updateTransferSectorFilter();
+      const search = (document.getElementById('filter-transfer-search')?.value || '').toLowerCase();
+      const sectorFilter = document.getElementById('filter-transfer-sector')?.value || '';
+      const startDate = document.getElementById('filter-transfer-start')?.value || '';
+      const endDate = document.getElementById('filter-transfer-end')?.value || '';
+
+      const tbody = document.getElementById('transfers-table-body');
+      const filtered = [...db.transfers].filter(t => {
+        const p = getPrinterById(t.printerId);
+        const text = `${t.from} ${t.to} ${t.type || ''} ${t.newStatus || ''} ${t.reason || ''} ${t.resp || ''} ${p ? p.serial : ''} ${p ? p.model : ''}`.toLowerCase();
+        const matchSearch = !search || text.includes(search);
+        const matchSector = !sectorFilter || t.from === sectorFilter || t.to === sectorFilter;
+        const matchStart = !startDate || t.date >= startDate;
+        const matchEnd = !endDate || t.date <= endDate;
+        return matchSearch && matchSector && matchStart && matchEnd;
+      }).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Nenhuma movimentação encontrada.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered.map(t => {
+        const p = getPrinterById(t.printerId);
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-5 py-3.5 font-medium text-slate-700 whitespace-nowrap">
+              <div>${formatDateBR(t.date)}</div>
+              ${t.time ? `<div class="text-[11px] text-slate-400">${t.time}</div>` : ''}
+            </td>
+            <td class="px-5 py-3.5 text-xs font-mono text-slate-600">
+              ${p ? `<span class="font-sans font-semibold text-slate-800">${p.brand} ${p.model}</span><br>S/N: ${p.serial}<br><span class="text-slate-400">MAC: ${p.mac}</span>` : '-'}
+            </td>
+            <td class="px-5 py-3.5">
+              <div class="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">${t.from}</span>
+                <i class="fa-solid fa-arrow-right text-amber-500"></i>
+                <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold">${t.to}</span>
+              </div>
+            </td>
+            <td class="px-5 py-3.5 text-xs">
+              <div class="font-semibold text-slate-700">${t.type || 'Remanejamento'}</div>
+              ${t.newStatus ? `<div class="mt-0.5">${getStatusBadge(t.newStatus)}</div>` : ''}
+            </td>
+            <td class="px-5 py-3.5 text-xs text-slate-600 max-w-[220px]">${t.reason || '-'}</td>
+            <td class="px-5 py-3.5 text-xs font-medium text-slate-700">${t.resp || '-'}</td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap no-print">
+              <button onclick="openDeleteTransferModal('${t.id}')" title="Excluir movimentação" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('filter-transfer-search').addEventListener('input', renderTransfers);
+    document.getElementById('filter-transfer-sector').addEventListener('change', renderTransfers);
+    document.getElementById('filter-transfer-start').addEventListener('change', renderTransfers);
+    document.getElementById('filter-transfer-end').addEventListener('change', renderTransfers);
+
+    function openDeleteTransferModal(id) {
+      const t = db.transfers.find(item => item.id === id);
+      if (!t) return;
+      pendingDeleteTransferId = id;
+      document.getElementById('delete-transfer-summary').innerHTML = `
+        <div><strong>Data:</strong> ${formatDateBR(t.date)}</div>
+        <div><strong>Rota:</strong> ${t.from} → ${t.to}</div>
+        <div><strong>Motivo:</strong> ${t.reason || '-'}</div>
+      `;
+      openModal('modal-confirm-delete-transfer');
+    }
+
+    function confirmDeleteTransfer() {
+      if (!pendingDeleteTransferId) return;
+      db.transfers = db.transfers.filter(t => t.id !== pendingDeleteTransferId);
+      pendingDeleteTransferId = null;
+      saveDB();
+      renderAll();
+      closeModal('modal-confirm-delete-transfer');
+      showToast('Movimentação excluída.', 'info');
+    }
+
+    function openTransferModal(printerId = null) {
+      const form = document.getElementById('form-transfer');
+      form.reset();
+      const select = document.getElementById('transfer-printer');
+      select.innerHTML = db.printers
+        .sort((a, b) => a.sector.localeCompare(b.sector))
+        .map(p => `<option value="${p.id}">${p.sector} — ${p.brand} ${p.model} (${p.serial})</option>`)
+        .join('');
+      if (printerId) select.value = printerId;
+      document.getElementById('transfer-date').value = new Date().toISOString().slice(0, 10);
+      updateTransferOriginPreview();
+      openModal('modal-transfer');
+    }
+
+    function updateTransferOriginPreview() {
+      const select = document.getElementById('transfer-printer');
+      const preview = document.getElementById('transfer-from-preview');
+      const statusPreview = document.getElementById('transfer-status-preview');
+      const newStatusSelect = document.getElementById('transfer-new-status');
+      if (!select || !preview) return;
+      const p = getPrinterById(select.value);
+      preview.textContent = p ? p.sector : '-';
+      if (statusPreview) statusPreview.textContent = p ? p.status : '-';
+      if (newStatusSelect && p) newStatusSelect.value = p.status || 'Ativa';
+    }
+
+    document.getElementById('transfer-printer').addEventListener('change', updateTransferOriginPreview);
+
+    document.getElementById('form-transfer').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const printerId = document.getElementById('transfer-printer').value;
+      const to = document.getElementById('transfer-to').value.trim();
+      const type = document.getElementById('transfer-type').value;
+      const newStatus = document.getElementById('transfer-new-status').value;
+      const p = getPrinterById(printerId);
+      if (!p) {
+        showToast('Selecione uma impressora válida.', 'error');
+        return;
+      }
+
+      const from = p.sector;
+      if (!to) {
+        showToast('Informe o novo setor (destino).', 'error');
+        return;
+      }
+      if (from.toLowerCase() === to.toLowerCase() && newStatus === p.status) {
+        showToast('O setor de destino precisa ser diferente do setor atual.', 'error');
+        return;
+      }
+
+      const timeStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      db.transfers.push({
+        id: uid('trf'),
+        printerId,
+        date: document.getElementById('transfer-date').value,
+        time: timeStr,
+        from,
+        to,
+        type,
+        newStatus,
+        reason: document.getElementById('transfer-reason').value.trim(),
+        resp: document.getElementById('transfer-resp').value.trim()
+      });
+      p.sector = to;
+      p.status = newStatus;
+      saveDB();
+      renderAll();
+      closeModal('modal-transfer');
+      switchTab('transfers');
+      showToast(`Movimentação salva no histórico: ${from} → ${to}!`);
+    });
+
+    // Histórico Individual
+    function openHistoryModal(printerId) {
+      const p = getPrinterById(printerId);
+      if (!p) return;
+      document.getElementById('history-modal-title').innerHTML = `<i class="fa-solid fa-clock-rotate-left text-blue-300"></i> Histórico — ${p.sector} (${p.brand} ${p.model})`;
+
+      const events = [
+        ...db.maintenances.filter(m => m.printerId === printerId).map(m => ({ kind: 'maint', date: m.date, data: m })),
+        ...db.transfers.filter(t => t.printerId === printerId).map(t => ({ kind: 'transfer', date: t.date, data: t }))
+      ].sort((a, b) => b.date.localeCompare(a.date));
+
+      const body = document.getElementById('history-modal-body');
+      const headerInfo = `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div><span class="text-slate-400 block">Setor Atual</span><strong class="text-slate-800">${p.sector}</strong></div>
+          <div><span class="text-slate-400 block">Série</span><strong class="font-mono text-slate-800">${p.serial}</strong></div>
+          <div><span class="text-slate-400 block">MAC</span><strong class="font-mono text-slate-800">${p.mac}</strong></div>
+          <div><span class="text-slate-400 block">Status</span><strong class="text-slate-800">${p.status}</strong></div>
+        </div>
+      `;
+
+      if (events.length === 0) {
+        body.innerHTML = headerInfo + `<div class="p-8 text-center text-slate-400 text-sm">Nenhum evento registrado para esta impressora.</div>`;
+      } else {
+        body.innerHTML = headerInfo + `<div class="space-y-3">` + events.map(ev => {
+          if (ev.kind === 'maint') {
+            return `
+              <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40">
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="font-bold text-emerald-700"><i class="fa-solid fa-screwdriver-wrench mr-1"></i> ${ev.data.type || 'Troca de Peças'}</span>
+                  <span class="text-slate-500 font-medium">${formatDateBR(ev.date)}</span>
+                </div>
+                <p class="text-sm font-semibold text-slate-800">${ev.data.parts.join(' + ')}</p>
+                <p class="text-xs text-slate-600 mt-1">${ev.data.tech ? `Técnico: ${ev.data.tech}` : ''} ${ev.data.notes ? `• ${ev.data.notes}` : ''}</p>
+              </div>
+            `;
+          }
+          return `
+            <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40">
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-bold text-amber-700"><i class="fa-solid fa-right-left mr-1"></i> Movimentação de Setor</span>
+                <span class="text-slate-500 font-medium">${formatDateBR(ev.date)}</span>
+              </div>
+              <p class="text-sm font-semibold text-slate-800">${ev.data.from} → ${ev.data.to}</p>
+              <p class="text-xs text-slate-600 mt-1">${ev.data.reason || ''} ${ev.data.resp ? `• Resp.: ${ev.data.resp}` : ''}</p>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+      openModal('modal-history');
+    }
+
+    // Recarregar 6 cadastros iniciais sem apagar o restante
+    function reloadInitial6Records() {
+      let added = 0;
+      DEFAULT_DATA.printers.forEach(defP => {
+        if (!db.printers.some(p => p.id === defP.id)) {
+          db.printers.push(JSON.parse(JSON.stringify(defP)));
+          added++;
+        }
+      });
+      DEFAULT_DATA.maintenances.forEach(defM => {
+        if (!db.maintenances.some(m => m.id === defM.id)) {
+          db.maintenances.push(JSON.parse(JSON.stringify(defM)));
+          added++;
+        }
+      });
+      saveDB();
+      renderAll();
+      showToast(added > 0 ? `${added} registro(s) padrão recarregado(s)!` : 'Os 6 setores iniciais já estão cadastrados.');
+    }
+
+    function confirmResetFactory() {
+      db = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      saveDB();
+      renderAll();
+      closeModal('modal-confirm-reset');
+      showToast('Dados restaurados para o padrão inicial!', 'info');
+    }
+
+    // Exportação / Backup / Impressão
+    function exportMaintenancesCSV() {
+      let csv = '\uFEFFData;Setor;Patrimonio;Marca;Modelo;Numero de Serie;MAC;IP;Pecas Trocadas;Tipo;Tecnico;Observacoes\n';
+      db.maintenances.forEach(m => {
+        const p = getPrinterById(m.printerId) || {};
+        csv += `"${formatDateBR(m.date)}";"${p.sector || ''}";"${p.asset || ''}";"${p.brand || ''}";"${p.model || ''}";"${p.serial || ''}";"${p.mac || ''}";"${p.ip || ''}";"${m.parts.join(' + ')}";"${m.type || ''}";"${m.tech || ''}";"${(m.notes || '').replace(/"/g, '""')}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `historico_manutencoes_csnsa_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Histórico de Manutenções (.CSV) exportado!');
+    }
+
+    function exportMovementsCSV() {
+      let csv = '\uFEFFData;Modelo;Numero de Serie;MAC;De (Origem);Para (Destino);Motivo;Responsavel\n';
+      db.transfers.forEach(t => {
+        const p = getPrinterById(t.printerId) || {};
+        csv += `"${formatDateBR(t.date)}";"${p.model || ''}";"${p.serial || ''}";"${p.mac || ''}";"${t.from || ''}";"${t.to || ''}";"${(t.reason || '').replace(/"/g, '""')}";"${(t.resp || '').replace(/"/g, '""')}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `historico_movimentacoes_csnsa_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Histórico de Movimentações (.CSV) exportado!');
+    }
+
+    function exportJSON() {
+      const payload = {
+        version: 'v4',
+        exportedAt: new Date().toISOString(),
+        printers: db.printers,
+        maintenances: db.maintenances,
+        transfers: db.transfers
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_csnsa_impressoras_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON baixado!');
+    }
+
+    function handleImportJSONSelection(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.printers) && Array.isArray(parsed.maintenances)) {
+            pendingImportData = {
+              printers: parsed.printers,
+              maintenances: parsed.maintenances,
+              transfers: Array.isArray(parsed.transfers) ? parsed.transfers : []
+            };
+            document.getElementById('import-json-summary').innerHTML = `
+              <div><strong>Arquivo:</strong> ${file.name}</div>
+              <div><strong>Impressoras:</strong> ${pendingImportData.printers.length}</div>
+              <div><strong>Manutenções:</strong> ${pendingImportData.maintenances.length}</div>
+              <div><strong>Movimentações:</strong> ${pendingImportData.transfers.length}</div>
+            `;
+            openModal('modal-confirm-import');
+          } else {
+            showToast('Arquivo JSON inválido.', 'error');
+          }
+        } catch (err) {
+          showToast('Erro ao ler arquivo JSON.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function cancelImportJSON() {
+      pendingImportData = null;
+      closeModal('modal-confirm-import');
+    }
+
+    function confirmImportJSON() {
+      if (!pendingImportData) return;
+      db = pendingImportData;
+      pendingImportData = null;
+      saveDB();
+      renderAll();
+      closeModal('modal-confirm-import');
+      showToast('Backup restaurado e salvo no localStorage v4!');
+    }
+
+    function printReport() {
+      window.print();
+    }
+
+    // Inicialização
+    loadDB();
+    renderAll();
+  </script>
+
+  <!-- Conexão com o Banco de Dados na Nuvem (Firebase Firestore) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDPFtXSMYc8qcrnWYD-10Pa8lp_HpDFNLc",
+      authDomain: "workgroupti-2024.firebaseapp.com",
+      projectId: "workgroupti-2024",
+      storageBucket: "workgroupti-2024.firebasestorage.app",
+      messagingSenderId: "697566418577",
+      appId: "1:697566418577:web:f0a35bf5da8bdbe0149130",
+      measurementId: "G-4SKL5VBVEH"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const firestore = getFirestore(app);
+    const stateDocRef = doc(firestore, 'artifacts', 'csnsa-impressoras', 'public', 'data', 'estado_atual');
+
+    let isRemoteUpdate = false;
+    window.firebaseReady = false;
+
+    window.syncToCloud = async function(currentDb) {
+      if (!window.firebaseReady || isRemoteUpdate) return;
+      try {
+        await setDoc(stateDocRef, {
+          printers: currentDb.printers,
+          maintenances: currentDb.maintenances,
+          transfers: currentDb.transfers,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error('Erro ao sincronizar na nuvem:', err);
+      }
+    };
+
+    (async function initCloud() {
+      try {
+        await signInAnonymously(auth);
+        window.firebaseReady = true;
+        updateSaveStatusUI();
+
+        onSnapshot(stateDocRef, (snap) => {
+          if (snap.exists()) {
+            const remote = snap.data();
+            isRemoteUpdate = true;
+            db = {
+              printers: Array.isArray(remote.printers) ? remote.printers : db.printers,
+              maintenances: Array.isArray(remote.maintenances) ? remote.maintenances : db.maintenances,
+              transfers: Array.isArray(remote.transfers) ? remote.transfers : db.transfers
+            };
+            localStorage.setItem(KEY_PRINTERS, JSON.stringify(db.printers));
+            localStorage.setItem(KEY_MAINTENANCE, JSON.stringify(db.maintenances));
+            localStorage.setItem(KEY_MOVEMENTS, JSON.stringify(db.transfers));
+            renderAll();
+            isRemoteUpdate = false;
+          } else {
+            // Primeiro acesso: envia os dados locais atuais para a nuvem
+            window.syncToCloud(db);
+          }
+        }, (err) => {
+          console.error('Erro ao ouvir dados da nuvem:', err);
+          showToast('Sem permissão no banco na nuvem. Verifique as regras do Firestore.', 'error');
+        });
+      } catch (err) {
+        console.error('Erro ao iniciar autenticação na nuvem:', err);
+      }
+    })();
+  </script>
+</body>
+</html>
