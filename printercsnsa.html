@@ -1155,6 +1155,10 @@
         showToast('Nova impressora cadastrada!');
       }
 
+      // Garante que manutenções e movimentações nunca sejam perdidas ao salvar impressora
+      if (!Array.isArray(db.maintenances)) db.maintenances = [];
+      if (!Array.isArray(db.transfers)) db.transfers = [];
+
       saveDB();
       renderAll();
       closeModal('modal-printer');
@@ -1738,16 +1742,17 @@
 
     let isRemoteUpdate = false;
     window.firebaseReady = false;
+    window.cloudLoaded = false;
 
     window.syncToCloud = async function(currentDb) {
-      if (!window.firebaseReady || isRemoteUpdate) return;
+      if (!window.firebaseReady || !window.cloudLoaded || isRemoteUpdate) return;
       try {
         await setDoc(stateDocRef, {
-          printers: currentDb.printers,
-          maintenances: currentDb.maintenances,
-          transfers: currentDb.transfers,
+          printers: Array.isArray(currentDb.printers) ? currentDb.printers : [],
+          maintenances: Array.isArray(currentDb.maintenances) ? currentDb.maintenances : [],
+          transfers: Array.isArray(currentDb.transfers) ? currentDb.transfers : [],
           updatedAt: new Date().toISOString()
-        });
+        }, { merge: true });
       } catch (err) {
         console.error('Erro ao sincronizar na nuvem:', err);
       }
@@ -1768,10 +1773,12 @@
               maintenances: Array.isArray(remote.maintenances) ? remote.maintenances : [],
               transfers: Array.isArray(remote.transfers) ? remote.transfers : []
             };
+            window.cloudLoaded = true;
             renderAll();
             isRemoteUpdate = false;
           } else {
-            // Primeiro acesso: grava os 6 cadastros iniciais direto no Firebase
+            // Primeiro acesso: cria o documento com os dados atuais e libera salvamento
+            window.cloudLoaded = true;
             db = JSON.parse(JSON.stringify(DEFAULT_DATA));
             renderAll();
             window.syncToCloud(db);
