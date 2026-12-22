@@ -428,7 +428,7 @@
 
   <!-- Rodapé -->
   <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 no-print">
-    Controle de Impressoras - CSNSA (Casa de Saúde Nossa Senhora Auxiliadora) • Persistência automática localStorage v4 (3 coleções)
+    Controle de Impressoras - CSNSA (Casa de Saúde Nossa Senhora Auxiliadora) • Banco de dados em nuvem (Firebase Firestore)
   </footer>
 
   <!-- Modal: Cadastrar / Editar Impressora (Edição Total) -->
@@ -767,30 +767,23 @@
   </div>
 
   <script>
-    // Três coleções versionadas no localStorage (v4) para persistência segura e espelho offline
-    const KEY_PRINTERS = 'csnsa_printers_v4';
-    const KEY_MAINTENANCE = 'csnsa_maintenance_v4';
-    const KEY_MOVEMENTS = 'csnsa_movements_v4';
-    const KEY_LAST_SAVED = 'csnsa_last_saved_v4';
-    const LEGACY_KEY_V3 = 'csnsa_printers_v3';
-
-    // Dados iniciais garantidos: 6 impressoras e suas manutenções em 22/12/2026
+    // Dados iniciais com os 6 setores e manutenções do dia 22/12/2026
     const DEFAULT_DATA = {
       printers: [
-        { id: 'prt-dr-marcos', sector: 'Dr. Marcos', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
-        { id: 'prt-cti', sector: 'CTI', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
-        { id: 'prt-suprimentos', sector: 'Suprimentos', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
-        { id: 'prt-rh', sector: 'RH', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
-        { id: 'prt-laboratorio', sector: 'Laboratório', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' },
-        { id: 'prt-ccih', sector: 'CCIH', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial CSNSA (22/12/2026)' }
+        { id: 'prt-dr-marcos', sector: 'Dr. Marcos', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial - preencher Série e MAC' },
+        { id: 'prt-cti', sector: 'CTI', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial - preencher Série e MAC' },
+        { id: 'prt-suprimentos', sector: 'Suprimentos', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial - preencher Série e MAC' },
+        { id: 'prt-rh', sector: 'RH', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial - preencher Série e MAC' },
+        { id: 'prt-lab', sector: 'Laboratório', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial - preencher Série e MAC' },
+        { id: 'prt-ccih', sector: 'CCIH', brand: 'Brother', model: 'DCP-L5652DN', serial: 'PENDENTE', mac: 'PENDENTE', asset: '', ip: '', status: 'Ativa', notes: 'Cadastro inicial - preencher Série e MAC' }
       ],
       maintenances: [
-        { id: 'mnt-init-1', printerId: 'prt-dr-marcos', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Original', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Dr. Marcos - Kit fusor original + toner e cilindro' },
-        { id: 'mnt-init-2', printerId: 'prt-cti', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'CTI - Kit fusor compatível + toner + cilindro' },
-        { id: 'mnt-init-3', printerId: 'prt-suprimentos', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Cilindro Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Suprimentos - Kit cilindro compatível + toner + cilindro' },
-        { id: 'mnt-init-4', printerId: 'prt-rh', date: '2026-12-22', type: 'Troca de Peças', parts: ['Toner', 'Cilindro'], tech: 'TI', notes: 'RH - Toner e cilindro' },
-        { id: 'mnt-init-5', printerId: 'prt-laboratorio', date: '2026-12-22', type: 'Troca de Peças', parts: ['Toner', 'Cilindro'], tech: 'TI', notes: 'Laboratório - Toner e cilindro' },
-        { id: 'mnt-init-6', printerId: 'prt-ccih', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'CCIH - Kit fusor compatível + toner e cilindro' }
+        { id: 'mnt-dr-marcos-20261222', printerId: 'prt-dr-marcos', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Original', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Troca realizada em 22/12/2026' },
+        { id: 'mnt-cti-20261222', printerId: 'prt-cti', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Troca realizada em 22/12/2026' },
+        { id: 'mnt-suprimentos-20261222', printerId: 'prt-suprimentos', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Cilindro Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Troca registrada no controle inicial' },
+        { id: 'mnt-rh-20261222', printerId: 'prt-rh', date: '2026-12-22', type: 'Troca de Peças', parts: ['Toner', 'Cilindro'], tech: 'TI', notes: 'Troca realizada em 22/12/2026' },
+        { id: 'mnt-lab-20261222', printerId: 'prt-lab', date: '2026-12-22', type: 'Troca de Peças', parts: ['Toner', 'Cilindro'], tech: 'TI', notes: 'Troca realizada em 22/12/2026' },
+        { id: 'mnt-ccih-20261222', printerId: 'prt-ccih', date: '2026-12-22', type: 'Troca de Peças', parts: ['Kit Fusor Compatível', 'Toner', 'Cilindro'], tech: 'TI', notes: 'Troca registrada no controle inicial' }
       ],
       transfers: []
     };
@@ -800,6 +793,7 @@
     let pendingDeleteMaintId = null;
     let pendingDeleteTransferId = null;
     let pendingImportData = null;
+    let lastSavedTime = null;
 
     function uid(prefix) {
       return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -857,10 +851,13 @@
     function updateSaveStatusUI(timeStr = null) {
       const indicator = document.getElementById('save-status-indicator');
       const counter = document.getElementById('save-records-counter');
-      const savedTime = timeStr || localStorage.getItem(KEY_LAST_SAVED) || new Date().toLocaleTimeString('pt-BR');
+      if (timeStr) lastSavedTime = timeStr;
       if (indicator) {
-        const cloudLabel = window.firebaseReady ? 'Sincronizado na nuvem' : 'Salvo localmente';
-        indicator.innerHTML = `<i class="fa-solid ${window.firebaseReady ? 'fa-cloud-check' : 'fa-circle-check'}"></i> ${cloudLabel} às ${savedTime}`;
+        if (window.firebaseReady) {
+          indicator.innerHTML = `<i class="fa-solid fa-cloud-check"></i> Sincronizado na nuvem${lastSavedTime ? ' às ' + lastSavedTime : ''}`;
+        } else {
+          indicator.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Conectando ao Firebase...`;
+        }
       }
       if (counter) {
         counter.textContent = `${db.printers.length} impressoras · ${db.maintenances.length} manutenções · ${db.transfers.length} movimentações`;
@@ -868,60 +865,16 @@
     }
 
     function loadDB() {
-      const savedPrinters = localStorage.getItem(KEY_PRINTERS);
-      const savedMaint = localStorage.getItem(KEY_MAINTENANCE);
-      const savedMoves = localStorage.getItem(KEY_MOVEMENTS);
-
-      if (savedPrinters !== null || savedMaint !== null || savedMoves !== null) {
-        try {
-          db = {
-            printers: savedPrinters ? JSON.parse(savedPrinters) : [],
-            maintenances: savedMaint ? JSON.parse(savedMaint) : [],
-            transfers: savedMoves ? JSON.parse(savedMoves) : []
-          };
-          updateSaveStatusUI();
-          return;
-        } catch (e) {
-          console.error('Erro ao ler storage v4:', e);
-        }
-      }
-
-      const legacyV3 = localStorage.getItem(LEGACY_KEY_V3);
-      if (legacyV3) {
-        try {
-          const parsed = JSON.parse(legacyV3);
-          if (parsed && Array.isArray(parsed.printers)) {
-            db = {
-              printers: parsed.printers,
-              maintenances: Array.isArray(parsed.maintenances) ? parsed.maintenances : [],
-              transfers: Array.isArray(parsed.transfers) ? parsed.transfers : []
-            };
-            saveDB();
-            return;
-          }
-        } catch (e) {
-          console.error('Erro ao migrar storage v3:', e);
-        }
-      }
-
-      db = JSON.parse(JSON.stringify(DEFAULT_DATA));
-      saveDB();
+      // Não lê mais do localStorage; os dados vêm exclusivamente do Firebase
+      db = { printers: [], maintenances: [], transfers: [] };
+      updateSaveStatusUI();
     }
 
     function saveDB() {
-      try {
-        localStorage.setItem(KEY_PRINTERS, JSON.stringify(db.printers));
-        localStorage.setItem(KEY_MAINTENANCE, JSON.stringify(db.maintenances));
-        localStorage.setItem(KEY_MOVEMENTS, JSON.stringify(db.transfers));
-        const nowStr = new Date().toLocaleTimeString('pt-BR');
-        localStorage.setItem(KEY_LAST_SAVED, nowStr);
-        updateSaveStatusUI(nowStr);
-        if (typeof window.syncToCloud === 'function') {
-          window.syncToCloud(db);
-        }
-      } catch (e) {
-        console.error('Erro ao salvar no localStorage:', e);
-        showToast('Erro ao salvar dados no navegador. Faça um backup .JSON!', 'error');
+      const nowStr = new Date().toLocaleTimeString('pt-BR');
+      updateSaveStatusUI(nowStr);
+      if (typeof window.syncToCloud === 'function') {
+        window.syncToCloud(db);
       }
     }
 
@@ -1781,7 +1734,7 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const firestore = getFirestore(app);
-    const stateDocRef = doc(firestore, 'artifacts', 'csnsa-impressoras', 'public', 'data', 'estado_atual');
+    const stateDocRef = doc(firestore, 'artifacts', 'csnsa-impressoras', 'public', 'data', 'estado_atual', 'principal');
 
     let isRemoteUpdate = false;
     window.firebaseReady = false;
@@ -1811,17 +1764,16 @@
             const remote = snap.data();
             isRemoteUpdate = true;
             db = {
-              printers: Array.isArray(remote.printers) ? remote.printers : db.printers,
-              maintenances: Array.isArray(remote.maintenances) ? remote.maintenances : db.maintenances,
-              transfers: Array.isArray(remote.transfers) ? remote.transfers : db.transfers
+              printers: Array.isArray(remote.printers) ? remote.printers : [],
+              maintenances: Array.isArray(remote.maintenances) ? remote.maintenances : [],
+              transfers: Array.isArray(remote.transfers) ? remote.transfers : []
             };
-            localStorage.setItem(KEY_PRINTERS, JSON.stringify(db.printers));
-            localStorage.setItem(KEY_MAINTENANCE, JSON.stringify(db.maintenances));
-            localStorage.setItem(KEY_MOVEMENTS, JSON.stringify(db.transfers));
             renderAll();
             isRemoteUpdate = false;
           } else {
-            // Primeiro acesso: envia os dados locais atuais para a nuvem
+            // Primeiro acesso: grava os 6 cadastros iniciais direto no Firebase
+            db = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            renderAll();
             window.syncToCloud(db);
           }
         }, (err) => {
